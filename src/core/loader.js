@@ -76,9 +76,32 @@ export async function reloadPluginFile(absolutePath, relativePath) {
       if (handler?.filePath === absolutePath) mediaHandlers.delete(key);
     }
 
+    function inferCategoryFromPath(relativePath) {
+      const parts = String(relativePath || "").split(/[\\/]/).filter(Boolean);
+      if (parts.length <= 1) return "General";
+      const top = parts[0].toLowerCase();
+      const map = {
+        ai: "AI",
+        bug: "Bug",
+        downloader: "Downloader & Media",
+        group: "Group",
+        osint: "OSINT",
+        owner: "Owner",
+        premium: "Premium",
+        shop: "Shop",
+        sticker: "Sticker",
+        tools: "Tools & Utilities",
+        user: "User",
+      };
+      return map[top] || top.charAt(0).toUpperCase() + top.slice(1);
+    }
+
     for (const cmd of cmds) {
       if (cmd && cmd.name && typeof cmd.run === "function") {
         cmd.filePath = absolutePath;
+        if (!cmd.category || typeof cmd.category !== "string" || !cmd.category.trim()) {
+          cmd.category = inferCategoryFromPath(relativePath);
+        }
 
         commands.set(cmd.name.toLowerCase(), cmd);
         if (Array.isArray(cmd.aliases)) {

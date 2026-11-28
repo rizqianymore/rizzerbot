@@ -24,6 +24,15 @@ const QUEUE_DELAY_MS = 0;
 const MAX_CONCURRENT_PER_CHAT = 3;
 
 const TASK_TIMEOUT_MS = 60000;
+// Pesan yang sudah lebih tua dari ini tidak layak diproses — terutama setelah
+// reconnect, antrean bisa berisi sisa pesan lama yang bikin bot kerasa lelet.
+const STALE_TASK_MS = 60 * 1000;
+
+function isStale(task, now = Date.now()) {
+  const ts = Number(task.msg?.messageTimestamp);
+  if (!Number.isFinite(ts) || ts <= 0) return false;
+  return now - ts * 1000 > STALE_TASK_MS;
+}
 
 async function runTask(key, task, logger) {
   const { sock, msg } = task;
@@ -57,6 +66,10 @@ function pumpQueue(key, logger) {
       queue.tasks = queue.tasks.slice(queue.head);
       queue.head = 0;
     }
+
+    // Buang task basi tanpa menjalankan handler / tanpa menunggu timeout 60 detik.
+    if (isStale(task)) continue;
+
     queue.active += 1;
     runTask(key, task, logger).finally(() => {
       const q = chatQueues.get(key);
@@ -72,6 +85,11 @@ function pumpQueue(key, logger) {
         chatQueues.delete(key);
       }
     });
+  }
+
+  // Kalau semua task ternyata basi dan tidak ada yang aktif, hapus antrean.
+  if (queue.active <= 0 && queue.head >= queue.tasks.length) {
+    chatQueues.delete(key);
   }
 }
 
@@ -90,6 +108,7 @@ const MAX_QUEUE_PER_CHAT = 50;
 
 export function enqueueMessage(sock, msg, logger) {
   if (!msg.key || !msg.key.remoteJid) return;
+  if (isStale(msg)) return;
 
   const key = getQueueKey(sock, msg.key.remoteJid);
 
@@ -118,7 +137,7 @@ export function enqueueMessage(sock, msg, logger) {
 
   try {
     const sender = msg.key.participant || msg.key.remoteJid || "";
-    if (sender && db.isOwner(sender)) {
+    if (Boolean(msg.key.fromMe) || (sender && db.isOwner(sender))) {
       queue.tasks.splice(queue.head, 0, { sock, msg });
     } else {
       queue.tasks.push({ sock, msg });

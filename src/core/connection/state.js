@@ -10,7 +10,10 @@ export const connectionState = {
   reconnectAttempts: 0,
   pairingHintSent: false,
   unregisteredFailures: 0,
-  startedAtSec: Math.floor(Date.now() / 1000),
+  // Di-set hanya saat koneksi WhatsApp benar-benar "open", bukan saat modul di-load.
+  // Dipakai sebagai garis waktu "fresh": pesan yang lebih tua dari ini adalah history.
+  startedAtSec: 0,
+  isReady: false,
 };
 
 export function getPrimarySock() {

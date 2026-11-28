@@ -25,6 +25,8 @@ export async function startBot() {
     return connectionState.primarySock;
   }
   connectionState.isStarting = true;
+  connectionState.isReady = false;
+  connectionState.startedAtSec = 0;
 
   if (connectionState.reconnectTimer) {
     clearTimeout(connectionState.reconnectTimer);
@@ -102,6 +104,10 @@ export async function startBot() {
     const msgRetryCounterCache = createTtlCache({ ttlMs: 15 * 60 * 1000, max: 2000 });
 
     let sockInstance = null;
+    let _lastWarningTarget = "";
+    let _lastWarningTime = 0;
+    let _suppressedWarningCount = 0;
+
     const baileysPino = pino(
       { level: "warn" },
       {
@@ -116,7 +122,21 @@ export async function startBot() {
             ) {
               const target = data.author || data.sender;
               const errText = data.err?.message || msg;
-              logger.warn(`[Baileys Session Warning] ${msg}${target ? ` (target: ${target})` : ""}`);
+              const now = Date.now();
+
+              // Throttle log spam jika target yang sama membanjiri dalam beberapa detik
+              if (target && target === _lastWarningTarget && now - _lastWarningTime < 3000) {
+                _suppressedWarningCount++;
+              } else {
+                if (_suppressedWarningCount > 0) {
+                  logger.warn(`[Baileys Session Warning] (${_suppressedWarningCount} peringatan duplikat serupa disembunyikan)`);
+                  _suppressedWarningCount = 0;
+                }
+                logger.warn(`[Baileys Session Warning] ${msg}${target ? ` (target: ${target})` : ""}`);
+                _lastWarningTarget = target || "";
+                _lastWarningTime = now;
+              }
+
               if (target && sockInstance) {
                 const failCount = recordDecryptionFailure(target, errText);
                 resetSessionIfThresholdReached(target, sockInstance, failCount || 1).catch(() => { });
@@ -139,9 +159,11 @@ export async function startBot() {
       generateHighQualityLinkPreview: false,
       shouldIgnoreJid: (jid) => jid?.endsWith("@broadcast") && jid !== "status@broadcast",
       keepAliveIntervalMs: 20000,
-      connectTimeoutMs: 45000,
-      defaultQueryTimeoutMs: 45000,
-      emitOwnEvents: true,
+      // Timeout lebih pendek = gagal cepat & reconnect cepat, bukan bot "nyala tapi diam".
+      connectTimeoutMs: 20000,
+      defaultQueryTimeoutMs: 20000,
+      // Event pesan kita sendiri tidak perlu diproses ulang sebagai perintah.
+      emitOwnEvents: false,
       fireInitQueries: true,
       retryRequestDelayMs: 350,
       maxMsgRetryCount: 5,

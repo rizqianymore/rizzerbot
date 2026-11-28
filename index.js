@@ -92,41 +92,32 @@ try {
   stealthBrowser.setLogger?.(logger);
 } catch (_) { }
 
-try {
-  const { checkEnvironment, formatDoctorReport } = await import("./src/utils/doctor.js");
-  const report = await checkEnvironment();
-  if (!report.coreOk) {
-    logger?.warn?.(`[Doctor] Ada dependensi inti yang hilang:\n${formatDoctorReport(report)}`);
-  }
-} catch (_) { }
+// Doctor dijalankan di background: pemeriksaan ffmpeg/chrome/network tidak boleh
+// menahan koneksi WhatsApp untuk mulai terhubung.
+(async () => {
+  try {
+    const { checkEnvironment, formatDoctorReport } = await import("./src/utils/doctor.js");
+    const report = await checkEnvironment();
+    if (!report.coreOk) {
+      logger?.warn?.(`[Doctor] Ada dependensi inti yang hilang:\n${formatDoctorReport(report)}`);
+    }
+  } catch (_) { }
+})();
 
 startBot()
   .then(async () => {
-    try {
-      const { autoRestoreSubBots, syncSubBotsDatabase } = await import("./src/services/system/subbot/subbot.js");
-      await syncSubBotsDatabase();
-      await autoRestoreSubBots();
-    } catch (_) { }
-    try {
-      const { startExpiryCron } = await import("./src/services/system/expiry.js");
-      startExpiryCron(logger);
-    } catch (_) { }
-    try {
-      const { startBackupCron } = await import("./src/services/system/backup-cron.js");
-      startBackupCron(logger);
-    } catch (_) { }
-    try {
-      const { startActiveCheck } = await import("./src/services/system/active-check.js");
-      startActiveCheck(logger);
-    } catch (_) { }
-    try {
-      const { startHealthServer } = await import("./src/services/system/health-server.js");
-      startHealthServer(logger);
-    } catch (_) { }
-    try {
-      const { startMemoryGuard } = await import("./src/services/system/memory-guard.js");
-      startMemoryGuard(logger);
-    } catch (_) { }
+    await Promise.allSettled([
+      (async () => {
+        const { autoRestoreSubBots, syncSubBotsDatabase } = await import("./src/services/system/subbot/subbot.js");
+        await syncSubBotsDatabase();
+        await autoRestoreSubBots();
+      })(),
+      import("./src/services/system/expiry.js").then((m) => m.startExpiryCron(logger)),
+      import("./src/services/system/backup-cron.js").then((m) => m.startBackupCron(logger)),
+      import("./src/services/system/active-check.js").then((m) => m.startActiveCheck(logger)),
+      import("./src/services/system/health-server.js").then((m) => m.startHealthServer(logger)),
+      import("./src/services/system/memory-guard.js").then((m) => m.startMemoryGuard(logger)),
+    ]);
   })
   .catch((err) => {
     logger?.error?.("Fatal initialization error:", err);
@@ -138,12 +129,22 @@ async function gracefulShutdown(signal) {
   isShuttingDown = true;
   logger?.info?.(`[System] Received ${signal}. Saving data and gracefully shutting down...`);
   try {
+    const { db } = await import("./src/core/database.js");
+    await db.flush?.();
+  } catch (_) { }
+  try {
+    const { connectionState } = await import("./src/core/connection/state.js");
+    connectionState.keepAliveStop?.();
+    connectionState.stabilityStop?.();
+    connectionState.primarySock?.end?.();
+  } catch (_) { }
+  try {
     const { cleanOrphanChromeProcesses } = await import("./src/utils/cleaner.js");
     cleanOrphanChromeProcesses(logger);
   } catch (_) { }
   setTimeout(() => {
     process.exit(0);
-  }, 1000);
+  }, 500);
 }
 
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));

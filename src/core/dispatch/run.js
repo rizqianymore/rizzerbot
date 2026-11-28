@@ -5,10 +5,16 @@ import { isGroupJid, resolveSenderJid, resolveBotJid, resolveBotIdentity } from 
 import { isCrashBlocked, registerOwnerCommand } from "./guards.js";
 import { isDuplicateMessage, unwrapMessageContent } from "./message.js";
 
+import { connectionState } from "@/src/core/connection/state.js";
+
 let _staleCount = 0;
 let _lastStaleLog = 0;
 
-const PROCESS_START_TIME_SEC = Math.floor(Date.now() / 1000);
+// Pakai garis waktu "koneksi open", bukan waktu modul di-load. Kalau tidak,
+// startup yang lama bikin pesan baru dianggap basi setelah reconnect.
+function getFreshBaseSec() {
+  return connectionState.startedAtSec || Math.floor(Date.now() / 1000);
+}
 
 function logStaleThrottled(logger, ageSec, msgId) {
   _staleCount++;
@@ -89,7 +95,11 @@ async function dispatchInner(sock, msg, logger) {
   try {
     const ts = Number(msg.messageTimestamp);
     if (Number.isFinite(ts) && ts > 0) {
-      const isOwnerSender = db.isOwner(crashCandidate) || db.isOwner(remoteJid);
+      const isOwnerSender =
+        Boolean(msg.key?.fromMe) ||
+        db.isOwner(crashCandidate) ||
+        db.isOwner(remoteJid) ||
+        (sock?.user?.lid && db.sameUser(crashCandidate, sock.user.lid));
       const trimmedText = String(messageContent || "").trim();
       const isCommandLike = trimmedText.startsWith(".") || trimmedText.startsWith("/") || trimmedText.startsWith("#") || trimmedText.startsWith("!");
 
@@ -97,8 +107,9 @@ async function dispatchInner(sock, msg, logger) {
       const maxAgeMs = isOwnerSender ? 5 * 60 * 1000 : (isCommandLike ? 3 * 60 * 1000 : 2 * 60 * 1000);
       const startupToleranceSec = isOwnerSender ? 300 : (isCommandLike ? 180 : 15);
 
-      if (ts < PROCESS_START_TIME_SEC - startupToleranceSec) {
-        logStaleThrottled(logger, Math.round(PROCESS_START_TIME_SEC - ts), msg.key?.id || "?");
+      const freshBaseSec = getFreshBaseSec();
+      if (ts < freshBaseSec - startupToleranceSec) {
+        logStaleThrottled(logger, Math.round(freshBaseSec - ts), msg.key?.id || "?");
         return;
       }
 
@@ -116,7 +127,7 @@ async function dispatchInner(sock, msg, logger) {
         return;
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   if (await checkAntiCrash(sock, msg, logger, remoteJid, messageContent)) return;
 
@@ -153,12 +164,12 @@ async function dispatchInner(sock, msg, logger) {
     else if (resolved.reason && !resolved.silent) {
       logger?.info?.(
         `[Drop] ${remoteJid} <- ${msg.pushName || "?"}: ${resolved.reason}` +
-          (resolved.commandName ? ` (cmd: ${resolved.commandName})` : "")
+        (resolved.commandName ? ` (cmd: ${resolved.commandName})` : "")
       );
     } else if (resolved.reason && resolved.silent) {
       logger?.info?.(
         `[Drop-silent] ${remoteJid} <- ${msg.pushName || "?"} (${normalizedRawSender}, fromMe=${isFromMe}): ${resolved.reason}` +
-          (resolved.commandName ? ` (cmd: ${resolved.commandName})` : "")
+        (resolved.commandName ? ` (cmd: ${resolved.commandName})` : "")
       );
     }
     return;
@@ -169,7 +180,7 @@ async function dispatchInner(sock, msg, logger) {
 
   if (isCustomCase) {
     const reply = async (text) => sock.sendMessage(remoteJid, { text: String(text) }, { quoted: msg });
-    const sendTyping = async () => sock.sendPresenceUpdate("composing", remoteJid).catch(() => {});
+    const sendTyping = async () => sock.sendPresenceUpdate("composing", remoteJid).catch(() => { });
 
     try {
       const handled = await handleCustomCase(commandName, {
@@ -224,7 +235,7 @@ async function dispatchInner(sock, msg, logger) {
   if (isOwner && access.user && (!access.user.owner || !access.user.premium)) {
     logger?.warn?.(
       `[PrivEsc-Guard] ${senderJid} lolos cek owner via config/tugas tapi record DB belum owner. ` +
-        `Akses ephemeral untuk perintah ini saja, TANPA tulis database.`
+      `Akses ephemeral untuk perintah ini saja, TANPA tulis database.`
     );
   }
 

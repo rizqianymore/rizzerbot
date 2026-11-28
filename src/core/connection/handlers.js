@@ -26,6 +26,9 @@ export function attachConnectionEvents(sock, { authDir, usePairingCode, timers, 
 
     if (connection === "close") {
       if (timers.pairingTimeout) clearTimeout(timers.pairingTimeout);
+      // Saat putus, bot tidak "fresh": jangan pernah proses pesan yang masuk
+      // sampai koneksi open lagi dan startedAtSec di-refresh.
+      connectionState.isReady = false;
       const statusCode = new Boom(lastDisconnect?.error)?.output?.statusCode;
       const reason = lastDisconnect?.error?.message || lastDisconnect?.error || "Unknown";
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
@@ -118,6 +121,9 @@ export function attachConnectionEvents(sock, { authDir, usePairingCode, timers, 
     } else if (connection === "open") {
       connectionState.unregisteredFailures = 0;
       connectionState.reconnectAttempts = 0;
+      // Tandai garis waktu fresh TEPAT saat koneksi siap, sebelum event messages masuk.
+      connectionState.startedAtSec = Math.floor(Date.now() / 1000);
+      connectionState.isReady = true;
       if (timers.pairingTimeout) clearTimeout(timers.pairingTimeout);
       logger.info("🎉 Primary Rizzer Bot BERHASIL TERHUBUNG dan sekarang ONLINE!");
       try {
@@ -180,12 +186,35 @@ export function attachMessageHandler(sock) {
     } catch (_) { }
   });
 
+  // Dedup pesan yang masuk dua kali (retry / sync / append).
+  const seenIds = new Map();
+  const SEEN_TTL_MS = 2 * 60 * 1000;
+  const SEEN_MAX = 2000;
+
+  function isDuplicate(id) {
+    const now = Date.now();
+    if (seenIds.size > SEEN_MAX) {
+      for (const [key, ts] of seenIds) if (now - ts > SEEN_TTL_MS) seenIds.delete(key);
+    }
+    const prev = seenIds.get(id);
+    if (prev && now - prev < SEEN_TTL_MS) return true;
+    seenIds.set(id, now);
+    return false;
+  }
+
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
-    if (type !== "notify" && type !== "append") return;
+    // Diagnostic sementara: lihat event apa yang benar-benar masuk dari Baileys.
+    logger?.info?.(`[UpsertDiag] type=${type} count=${messages?.length || 0} ready=${connectionState.isReady}`);
+    // Hanya "notify" = pesan real-time baru. "append" adalah history/sync saat
+    // connect ulang — memprosesnya yang bikin bot kerasa delay & jawab pesan lama.
+    if (type !== "notify") return;
+    // Jangan proses apapun sebelum koneksi benar-benar open di sesi ini.
+    if (!connectionState.isReady || !connectionState.startedAtSec) return;
 
     for (const msg of messages) {
       try {
         if (!msg.key || !msg.key.remoteJid || !msg.key.id) continue;
+        if (isDuplicate(msg.key.id)) continue;
         const rjid = msg.key.remoteJid;
         if (rjid === "status@broadcast") {
           const autoRead = Boolean(db.getSettings?.()?.autoRead);
@@ -211,6 +240,15 @@ export function attachMessageHandler(sock) {
         if (msg.message?.deviceSentMessage?.message) {
           msg.message = msg.message.deviceSentMessage.message;
         }
+        if (msg.message?.ephemeralMessage?.message) {
+          msg.message = msg.message.ephemeralMessage.message;
+        }
+        if (msg.message?.viewOnceMessage?.message) {
+          msg.message = msg.message.viewOnceMessage.message;
+        }
+        if (msg.message?.viewOnceMessageV2?.message) {
+          msg.message = msg.message.viewOnceMessageV2.message;
+        }
 
         const rawMsg = msg.message;
         if (rawMsg) {
@@ -224,20 +262,26 @@ export function attachMessageHandler(sock) {
           }
         }
 
-        // Drop pesan lama dari masa sebelum bot start / saat offline tanpa diproses sama sekali
+        // Filter "fresh": tolak semua pesan yang timestamp-nya lebih tua dari
+        // saat koneksi open. Pesan sebelum bot aktif = history, bukan perintah baru.
         const ts = Number(msg.messageTimestamp);
         if (Number.isFinite(ts) && ts > 0) {
-          const isOwnerSender = db.isOwner(msg.key.participant || rjid) || db.isOwner(rjid);
-          const startupBase = connectionState.startedAtSec || Math.floor(Date.now() / 1000);
-          // Bila pesan dikirim sebelum bot aktif, langsung lewati (toleransi 10 detik clock skew)
-          if (ts < startupBase - (isOwnerSender ? 60 : 10)) {
-            continue;
-          }
+          const sender = msg.key.participant || rjid;
+          const isOwnerSender =
+            Boolean(msg.key.fromMe) ||
+            db.isOwner(sender) ||
+            db.isOwner(rjid) ||
+            (sock?.user?.id && db.sameUser(sender, sock.user.id)) ||
+            (sock?.user?.lid && db.sameUser(sender, sock.user.lid));
+
+          // Owner boleh kirim sedikit sebelum open (misal HP clock skew), user biasa tidak.
+          const startupBase = connectionState.startedAtSec;
+          const backfillSec = isOwnerSender ? 15 : 2;
+          if (ts < startupBase - backfillSec) continue;
+
           const ageMs = Date.now() - ts * 1000;
-          const maxAgeMs = isOwnerSender ? 3 * 60 * 1000 : 1 * 60 * 1000;
-          if (ageMs > maxAgeMs) {
-            continue;
-          }
+          const maxAgeMs = isOwnerSender ? 2 * 60 * 1000 : 45 * 1000;
+          if (ageMs > maxAgeMs) continue;
         }
 
         const stubType = Number(msg.messageStubType) || 0;

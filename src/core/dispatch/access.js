@@ -61,7 +61,7 @@ export async function resolveCommandAccess(
     db.isOwner(senderJid) ||
     db.isOwner(remoteJid) ||
     db.isBotOwner(botJid, senderJid) ||
-    (isSelfMessage && (db.isOwner(botJid) || db.isBotOwner(botJid, botJid)));
+    (isSelfMessage && (db.isOwner(botJid) || db.isBotOwner(botJid, botJid) || (sock?.user?.lid && db.isOwner(sock.user.lid))));
   const access = db.getAccess(senderJid);
   const isOwner = Boolean(isSenderOwner || access.owner);
   const isAdmin = Boolean(isOwner || access.admin);

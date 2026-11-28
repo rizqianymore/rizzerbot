@@ -17,11 +17,14 @@ const SESSION_ERROR_PATTERNS = [
   "Unknown error in crypto",
 ];
 
-const MAX_SESSION_FAILURES = 1;
+// Baileys bisa mencoba dekripsi pesan yang sama 3-4 kali saat retry.
+// Threshold terlalu rendah bikin satu pesan gagal langsung memicu reset,
+// lalu reset dari disk memicu conflict 440 → reconnect → Bad MAC lagi (loop).
+const MAX_SESSION_FAILURES = 10;
 
 const FAILURE_WINDOW_MS = 10 * 60 * 1000;
 
-const RESET_COOLDOWN_MS = 5 * 1000;
+const RESET_COOLDOWN_MS = 60 * 1000;
 
 const TRACKER_TTL_MS = 60 * 60 * 1000;
 
@@ -75,6 +78,9 @@ export function isInResetCooldown(jid) {
 
 export async function resetSessionIfThresholdReached(jid, sock, count) {
   if (!jid) return false;
+  // JID dengan ":" adalah participant grup (mis. 123:28@lid), bukan sesi Signal
+  // mandiri. Meresetnya hanya bikin noise dan memperparah desinkronisasi.
+  if (String(jid).includes(":")) return false;
   const targetCount = count || 1;
   if (targetCount < MAX_SESSION_FAILURES) return false;
 
@@ -83,32 +89,10 @@ export async function resetSessionIfThresholdReached(jid, sock, count) {
   }
 
   try {
+    // Hapus sesi dari memori proses saja. Jangan sentuh file di disk saat
+    // koneksi masih aktif — menghapus session json dari disk itulah yang
+    // memicu WhatsApp menendang kita dengan conflict 440 (stream errored).
     await sock.signalRepository?.deleteSession?.([jid]);
-
-    const rawId = String(jid).split("@")[0].split(":")[0];
-    const candidateIds = new Set([rawId]);
-    try {
-      const mappedPn = db.resolvePhoneJid(jid);
-      if (mappedPn) candidateIds.add(String(mappedPn).split("@")[0].split(":")[0]);
-    } catch (_) {}
-
-    const authDir = path.resolve(process.cwd(), "assets", "sessions", "primary_bot");
-    if (fs.existsSync(authDir)) {
-      try {
-        const files = fs.readdirSync(authDir);
-        for (const file of files) {
-          if (!file.endsWith(".json")) continue;
-          for (const id of candidateIds) {
-            if (id && id.length >= 5 && (file.startsWith(`session-${id}`) || file.startsWith(`identity-key-${id}`))) {
-              try {
-                fs.unlinkSync(path.join(authDir, file));
-              } catch (_) {}
-              break;
-            }
-          }
-        }
-      } catch (_) {}
-    }
 
     const entry = failureTracker.get(jid) || {};
     entry.lastReset = Date.now();
@@ -117,12 +101,12 @@ export async function resetSessionIfThresholdReached(jid, sock, count) {
 
     logger.warn(
       `[Session Recovery] Sesi Signal untuk ${jid} berhasil direset dan dibersihkan dari disk. ` +
-        `Pesan berikutnya akan menegosiasikan ratchet session baru secara otomatis.`
+      `Pesan berikutnya akan menegosiasikan ratchet session baru secara otomatis.`
     );
 
     // Kirim sinyal touch/presence atau init retry secara proaktif agar ratchet ter-reset
     if (sock && typeof sock.presenceSubscribe === "function") {
-      sock.presenceSubscribe(jid).catch(() => {});
+      sock.presenceSubscribe(jid).catch(() => { });
     }
 
     return true;
@@ -143,7 +127,7 @@ export async function emergencyResetAllSessions(sock) {
           try {
             fs.unlinkSync(path.join(authDir, file));
             deletedCount++;
-          } catch (_) {}
+          } catch (_) { }
         }
       }
     }
@@ -152,7 +136,7 @@ export async function emergencyResetAllSessions(sock) {
 
     logger.warn(
       `[Session Recovery] Reset darurat: ${deletedCount} file sesi Signal dibersihkan dari disk. ` +
-        `Semua pesan berikutnya akan membentuk sesi baru.`
+      `Semua pesan berikutnya akan membentuk sesi baru.`
     );
     return deletedCount;
   } catch (err) {
@@ -193,7 +177,7 @@ export function cleanOldPreKeys({ authDir, maxAgeDays = 2, logger: customLogger 
             fs.unlinkSync(filePath);
             deletedCount++;
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     }
     if (deletedCount > 0) {
