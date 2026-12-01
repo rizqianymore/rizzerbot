@@ -185,7 +185,11 @@ export async function startBot() {
     const timers = { pairingTimeout: null };
 
     if (usePairingCode && !sock.authState?.creds?.registered) {
-      const rawNumber = activeSettings.pairingNumber || activeSettings.ownerNumber;
+      const rawNumber =
+        activeSettings.pairingNumber ||
+        activeSettings.ownerNumber ||
+        process.env.PAIRING_NUMBER ||
+        process.env.OWNER_NUMBER;
       const phoneNumber = String(rawNumber || "").replace(/\D/g, "");
 
       if (!phoneNumber || phoneNumber.length < 8) {
