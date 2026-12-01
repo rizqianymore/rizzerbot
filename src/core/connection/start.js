@@ -1,4 +1,4 @@
-import makeWASocket, { useMultiFileAuthState, Browsers } from "baileys";
+import makeWASocket, { useMultiFileAuthState, Browsers, fetchLatestBaileysVersion } from "baileys";
 import pino from "pino";
 import path from "path";
 import fs from "fs";
@@ -98,7 +98,15 @@ export async function startBot() {
       delete state.creds.me;
     }
 
-    logger.info(`Initializing Rizzer Bot connection (WA Version: ${STABLE_WA_VERSION.join(".")})...`);
+    let waVersion = STABLE_WA_VERSION;
+    try {
+      const latest = await fetchLatestBaileysVersion();
+      if (Array.isArray(latest?.version) && latest.version.length === 3) {
+        waVersion = latest.version;
+      }
+    } catch (_) { }
+
+    logger.info(`Initializing Rizzer Bot connection (WA Version: ${waVersion.join(".")})...`);
 
     const usePairingCode = activeSettings.usePairingCode;
     const msgRetryCounterCache = createTtlCache({ ttlMs: 15 * 60 * 1000, max: 2000 });
@@ -148,7 +156,7 @@ export async function startBot() {
     );
 
     const sock = makeWASocket({
-      version: STABLE_WA_VERSION,
+      version: waVersion,
       auth: state,
       logger: baileysPino,
       printQRInTerminal: !usePairingCode,
