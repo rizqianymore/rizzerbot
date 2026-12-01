@@ -204,7 +204,6 @@ export function attachMessageHandler(sock) {
 
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     // Diagnostic sementara: lihat event apa yang benar-benar masuk dari Baileys.
-    logger?.info?.(`[UpsertDiag] type=${type} count=${messages?.length || 0} ready=${connectionState.isReady}`);
     // Hanya "notify" = pesan real-time baru. "append" adalah history/sync saat
     // connect ulang — memprosesnya yang bikin bot kerasa delay & jawab pesan lama.
     if (type !== "notify") return;
