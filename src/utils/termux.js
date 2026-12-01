@@ -41,19 +41,18 @@ function existsExecutable(p) {
   }
 }
 
+let _cachedFfmpegPath = null;
+let _cachedFfmpegEnv = null;
+
 function commandOnPath(cmd) {
+  const pathEnv = process.env.PATH || "";
+  for (const dir of pathEnv.split(path.delimiter).filter(Boolean)) {
+    const candidate = path.join(dir, process.platform === "win32" ? `${cmd}.exe` : cmd);
+    if (existsExecutable(candidate)) return candidate;
+  }
   try {
-    const res = spawnSync(cmd, ["-version"], { stdio: "ignore", timeout: 8000 });
+    const res = spawnSync(cmd, ["-version"], { stdio: "ignore", timeout: 5000 });
     if (!res.error && res.status === 0) return cmd;
-  } catch (_) {}
-  try {
-    const which = process.platform === "win32" ? "where" : "command";
-    const args = process.platform === "win32" ? [cmd] : ["-v", cmd];
-    const res = spawnSync(which, args, { encoding: "utf-8", timeout: 8000 });
-    const out = String(res.stdout || "")
-      .split("\n")[0]
-      .trim();
-    if (res.status === 0 && out && existsExecutable(out)) return out;
   } catch (_) {}
   return null;
 }
@@ -74,23 +73,66 @@ export function ffmpegCandidates() {
 }
 
 export function resolveFfmpegPath() {
+  const currentEnv = process.env.FFMPEG_PATH || "";
+  if (_cachedFfmpegPath && _cachedFfmpegEnv === currentEnv) {
+    return _cachedFfmpegPath;
+  }
+  _cachedFfmpegEnv = currentEnv;
   for (const p of ffmpegCandidates()) {
-    if (existsExecutable(p)) return p;
+    if (existsExecutable(p)) {
+      _cachedFfmpegPath = p;
+      return p;
+    }
   }
   const onPath = commandOnPath("ffmpeg");
-  if (onPath) return onPath;
-  return "ffmpeg";
+  _cachedFfmpegPath = onPath || "ffmpeg";
+  return _cachedFfmpegPath;
 }
 
 export function ffmpegAvailable() {
   const p = resolveFfmpegPath();
   if (p !== "ffmpeg" && existsExecutable(p)) return true;
   try {
-    execFileSync(p, ["-version"], { stdio: "ignore", timeout: 8000 });
+    execFileSync(p, ["-version"], { stdio: "ignore", timeout: 5000 });
     return true;
   } catch (_) {
     return false;
   }
+}
+
+export function resolveChromiumPath() {
+  const candidates = [
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    process.env.CHROME_PATH,
+    path.join(TERMUX_PREFIX, "bin", "chromium"),
+    path.join(TERMUX_PREFIX, "bin", "chromium-browser"),
+    "/data/data/com.termux/files/usr/bin/chromium",
+    "/data/data/com.termux/files/usr/bin/chromium-browser",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/google-chrome",
+  ].filter(Boolean);
+  for (const p of candidates) {
+    if (existsExecutable(p)) return p;
+  }
+  return commandOnPath("chromium") || commandOnPath("chromium-browser") || commandOnPath("google-chrome") || null;
+}
+
+export function getTermuxTmpDir() {
+  const candidates = [
+    process.env.TMPDIR,
+    isTermux() ? path.join(TERMUX_PREFIX, "tmp") : null,
+    os.tmpdir(),
+  ].filter(Boolean);
+  for (const dir of candidates) {
+    try {
+      if (fs.existsSync(dir)) {
+        fs.accessSync(dir, fs.constants.W_OK);
+        return dir;
+      }
+    } catch (_) {}
+  }
+  return os.tmpdir();
 }
 
 export function termuxInstallHint() {

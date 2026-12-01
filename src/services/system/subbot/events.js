@@ -28,7 +28,7 @@ function shouldSkipBeforeQueue(msg, _sock = null) {
   try {
     const ts = Number(msg.messageTimestamp);
     if (Number.isFinite(ts) && ts > 0 && Date.now() - ts * 1000 > 5 * 60 * 1000) return true;
-  } catch (_) {}
+  } catch (_) { }
   return false;
 }
 
@@ -82,7 +82,7 @@ export function setupSubBotEvents({
             registered: true,
           });
         });
-      } catch (_) {}
+      } catch (_) { }
       logger.info(`[SubBot ${cleanNumber}] Berhasil online dengan database sendiri (terisolasi).`);
     } else if (connection === "close") {
       const statusCode = new Boom(lastDisconnect?.error)?.output?.statusCode;
@@ -95,7 +95,7 @@ export function setupSubBotEvents({
         botEntry.status = "reconnecting";
         botEntry.reconnectTimer = setTimeout(() => {
           botEntry.reconnectTimer = null;
-          reconnectFn().catch(() => {});
+          reconnectFn().catch(() => { });
         }, 5000);
       } else {
         if (botEntry.reconnectTimer) {
@@ -113,22 +113,34 @@ export function setupSubBotEvents({
         }
         try {
           deleteFolderRecursive(sessionDir);
-        } catch (_) {}
+        } catch (_) { }
       }
     }
   });
 
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
-    if (type !== "notify") return;
+    if (type !== "notify" && type !== "append") return;
     const subJid = `${cleanNumber}@s.whatsapp.net`;
     for (const msg of messages) {
+      if (msg?.message?.deviceSentMessage?.message) {
+        msg.message = msg.message.deviceSentMessage.message;
+      }
+      if (msg?.message?.ephemeralMessage?.message) {
+        msg.message = msg.message.ephemeralMessage.message;
+      }
+      if (msg?.message?.viewOnceMessage?.message) {
+        msg.message = msg.message.viewOnceMessage.message;
+      }
+      if (msg?.message?.viewOnceMessageV2?.message) {
+        msg.message = msg.message.viewOnceMessageV2.message;
+      }
       if (shouldSkipBeforeQueue(msg, sock)) continue;
 
       const autoRead = db.runWithBot(subJid, () => db.getSettings().autoRead);
-      if (autoRead) {
+      if (autoRead && !msg.key?.fromMe) {
         try {
-          await sock.readMessages([msg.key]).catch(() => {});
-        } catch (_) {}
+          await sock.readMessages([msg.key]).catch(() => { });
+        } catch (_) { }
       }
       enqueueMessage(sock, msg, logger);
     }
