@@ -1,5 +1,6 @@
 import { AI_TIMEOUT_MS, AIError, mkWaiter } from "./util.js";
 import { askDeepSeek, deepseekCapabilities, isDeepSeekConfigured } from "./deepseek.js";
+import { askQwenWeb, qwenWebCapabilities, isQwenWebConfigured } from "./qwen-web.js";
 import { askOpenCode, opencodeCapabilities, OPENCODE_MODELS } from "./opencode.js";
 import { askPollinations, pollinationsCapabilities } from "./pollinations.js";
 import { askGroq, groqCapabilities, isGroqConfigured } from "../ai-keyed/groq.js";
@@ -18,6 +19,7 @@ export const AI_SOURCES = {
   groq: { tier: 2, run: askGroq, caps: groqCapabilities, label: "Groq Ultra-Fast API" },
   cerebras: { tier: 2, run: askCerebras, caps: { history: true }, label: "Cerebras Fast LLM" },
   deepseek: { tier: 2, run: askDeepSeek, caps: deepseekCapabilities, label: "DeepSeek API" },
+  qwen: { tier: 2, run: askQwenWeb, caps: qwenWebCapabilities, label: "Qwen Web (Cookie)" },
   mistral: { tier: 2, run: askMistral, caps: { history: true }, label: "Mistral AI API" },
   nvidia: { tier: 2, run: askNvidia, caps: { history: true }, label: "NVIDIA NIM API" },
   openrouter: { tier: 2, run: askOpenRouter, caps: { history: true }, label: "OpenRouter Free" },
@@ -31,6 +33,8 @@ const ALIASES = {
 
   deepseek: "deepseek",
   ds: "deepseek",
+  qw: "qwen",
+  qwenweb: "qwen",
 
   duckai: "duckai",
   duck: "duckai",
@@ -102,6 +106,7 @@ function buildChain(prefer) {
 function skipReason(name, tier) {
   if (tier === 3 && !SCRAPE_NODE_ENABLED) return "nonaktif (node scraping dimatikan)";
   if (name === "deepseek" && !isDeepSeekConfigured()) return "nonaktif (butuh DEEPSEEK_API_KEY)";
+  if (name === "qwen" && !isQwenWebConfigured()) return "nonaktif (butuh QWEN_COOKIE)";
   if (name === "groq" && !isGroqConfigured()) return "nonaktif (butuh GROQ_API_KEY)";
   if (name === "openrouter" && !isOpenRouterConfigured()) return "nonaktif (butuh OPENROUTER_API_KEY)";
   if (name === "gemini" && !isGeminiConfigured()) return "nonaktif (butuh GEMINI_API_KEY)";

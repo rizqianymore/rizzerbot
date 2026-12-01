@@ -39,6 +39,9 @@ export function renderHelp(p) {
 
 export async function runChat(prompt, opts = {}) {
   const clean = String(prompt || "").trim();
+  if (!clean) {
+    throw new Error("Prompt AI tidak boleh kosong.");
+  }
   const senderJid = opts.senderJid || "global";
   const scope = { prefer: opts.prefer, history: getHistory(senderJid) };
 

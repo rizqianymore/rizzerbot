@@ -44,7 +44,7 @@ function getDirectoriesRecursive(dir) {
   return results;
 }
 
-export async function reloadPluginFile(absolutePath, relativePath) {
+export async function reloadPluginFile(absolutePath, relativePath, { isReload = true } = {}) {
   if (!absolutePath.endsWith(".js")) return;
   if (path.basename(absolutePath).startsWith("_")) return;
 
@@ -59,7 +59,8 @@ export async function reloadPluginFile(absolutePath, relativePath) {
   }
 
   try {
-    const fileUrl = pathToFileURL(absolutePath).href + "?update=" + Date.now();
+    const baseUrl = pathToFileURL(absolutePath).href;
+    const fileUrl = isReload ? `${baseUrl}?update=${Date.now()}` : baseUrl;
     const module = await import(fileUrl);
     const exports = module.default || module;
     const cmds = Array.isArray(exports) ? exports : [exports];
@@ -211,8 +212,12 @@ export async function loadPlugins() {
     console.error("Failed to read directories:", err.message);
   }
 
-  for (const file of files) {
-    await reloadPluginFile(file.absolutePath, file.relativePath);
+  const BATCH_SIZE = 16;
+  for (let i = 0; i < files.length; i += BATCH_SIZE) {
+    const batch = files.slice(i, i + BATCH_SIZE);
+    await Promise.allSettled(
+      batch.map((file) => reloadPluginFile(file.absolutePath, file.relativePath, { isReload: false }))
+    );
   }
   console.log(`Loaded ${commands.size} command entries (names + aliases) in total.`);
 

@@ -1,12 +1,14 @@
 import http from "http";
 import os from "os";
 import { commands } from "@/src/core/loader.js";
+import { connectionState } from "@/src/core/connection/state.js";
 import { isTermux } from "@/src/utils/termux.js";
 
 function snapshot() {
   const mem = process.memoryUsage();
   return {
     status: "ok",
+    wsOpen: Boolean(connectionState.primarySock?.ws?.isOpen),
     uptimeSec: Math.floor(process.uptime()),
     node: process.version,
     platform: `${os.platform()} ${os.arch()}`,
@@ -45,5 +47,6 @@ export function startHealthServer(logger) {
   server.listen(port, host, () => {
     logger?.info?.(`[health] endpoint aktif di http://${host}:${port}/health`);
   });
+  server.unref?.();
   return server;
 }
