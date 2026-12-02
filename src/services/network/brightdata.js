@@ -62,7 +62,7 @@ export async function brightDataRequest(targetUrl, options = {}) {
       if (binary) return Buffer.from(res.data || []);
       return res.data;
     }
-    throw new Error("BRIGHTDATA_API_KEY atau kredensial Proxy belum diisi di .env / settings.js");
+    throw new Error("BRIGHTDATA_API_KEY atau kredensial Proxy belum diisi di config/settings.js");
   }
   if (!targetUrl || !/^https?:\/\//i.test(String(targetUrl))) {
     throw new Error("URL target tidak valid (harus http/https)");

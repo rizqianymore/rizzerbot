@@ -12,7 +12,7 @@ export function hasVtKey() {
 function apiKey() {
   const key = String(process.env.VT_API_KEY || "").trim();
   if (!key) {
-    throw new Error("VT_API_KEY belum diisi. Daftar gratis di https://www.virustotal.com/ lalu isi key di .env");
+    throw new Error("VT_API_KEY belum diisi. Daftar gratis di https://www.virustotal.com/ lalu isi key di config/settings.js");
   }
   return key;
 }
@@ -45,7 +45,7 @@ async function checkUrlScan(targetUrl) {
     let host = targetUrl;
     try {
       host = new URL(targetUrl).hostname;
-    } catch {}
+    } catch { }
     const data = await request.json(`https://urlscan.io/api/v1/search/?q=domain:${encodeURIComponent(host)}`, {
       timeout: 15000,
     });

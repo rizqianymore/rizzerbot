@@ -15,16 +15,16 @@ export default {
     if (!rawAmount || Number(rawAmount) <= 0) {
       return reply(
         "*QRIS DINAMIS*\n\n" +
-          "Format: `.qris <nominal>`\n" +
-          "Contoh: `.qris 50000`\n\n" +
-          "Fitur ini mengubah QRIS statis menjadi QRIS dinamis berbasis EMVCo TLV sehingga nominal pembayaran otomatis terkunci dan pembeli tidak salah transfer."
+        "Format: `.qris <nominal>`\n" +
+        "Contoh: `.qris 50000`\n\n" +
+        "Fitur ini mengubah QRIS statis menjadi QRIS dinamis berbasis EMVCo TLV sehingga nominal pembayaran otomatis terkunci dan pembeli tidak salah transfer."
       );
     }
 
     const staticQris = process.env.QRIS_PAYLOAD || settings.qrisPayload || settings.qrisString || "";
     if (!staticQris) {
       return reply(
-        "[!] Pengaturan QRIS belum ada.\n" + "Isi `QRIS_PAYLOAD` di dalam file `.env` dengan string QRIS statis Anda."
+        "[!] Pengaturan QRIS belum ada.\n" + "Isi `qrisPayload` di dalam `config/settings.js` dengan string QRIS statis Anda."
       );
     }
 

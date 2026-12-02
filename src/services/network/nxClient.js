@@ -20,7 +20,7 @@ function getNxConfig() {
 
   if (!baseUrl || !username || !password) {
     throw new Error(
-      "Konfigurasi CCTV (CCTV_BASE_URL, CCTV_USER, CCTV_PASS) belum diatur di .env atau database settings."
+      "Konfigurasi CCTV (CCTV_BASE_URL, CCTV_USER, CCTV_PASS) belum diatur di config/settings.js atau database settings."
     );
   }
 
