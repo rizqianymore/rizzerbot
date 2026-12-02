@@ -27,7 +27,20 @@ function isPhoneInput(raw) {
   return cleaned.length >= 9 && cleaned.length <= 15 && cleaned.length !== 10 && cleaned.length !== 16;
 }
 
-async function formatStudent(row, index, total, enrich = true) {
+function calcAge(tglLahir) {
+  const m = String(tglLahir || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const [, y, mo, d] = m.map(Number);
+  const now = new Date();
+  let age = now.getFullYear() - y;
+  const monthDiff = now.getMonth() + 1 - mo;
+  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < d)) {
+    age--;
+  }
+  return age >= 0 ? age : null;
+}
+
+async function formatStudent(row, _index, _total, enrich = true) {
   const simRows = searchSimcardByNik(row.nik);
   const phones = [...new Set(simRows.map((s) => s.phone).filter(Boolean))];
 
@@ -51,21 +64,23 @@ async function formatStudent(row, index, total, enrich = true) {
     }
   }
 
-  const lines = [
-    total > 1 ? `[#${index + 1}] ${row.nama}` : `NAMA        : ${row.nama}`,
-    ...(total > 1 ? [`NAMA        : ${row.nama}`] : []),
-    `JK          : ${row.jk === "L" ? "Laki-laki (L)" : row.jk === "P" ? "Perempuan (P)" : row.jk}`,
-    `TGL LAHIR   : ${row.tgl_lahir}`,
-    `NIK         : ${row.nik}`,
-    `NISN        : ${row.nisn}`,
-    `ROMBEL      : ${row.rombel}`,
-    `IBU KANDUNG : ${row.nama_ibu}`,
-    `NO. HP      : ${phones.length > 0 ? phones.join(", ") : "-"}`,
-    `NO. KK      : ${kk}`,
-    `ALAMAT      : ${alamat}`,
+  const age = calcAge(row.tgl_lahir);
+  const jkLabel = row.jk === "L" ? "LAKI-LAKI (L)" : row.jk === "P" ? "PEREMPUAN (P)" : String(row.jk || "-").toUpperCase();
+
+  const fields = [
+    `NAMA : ${String(row.nama || "-").toUpperCase()}`,
+    `JK : ${jkLabel}`,
+    `TGL LAHIR : ${row.tgl_lahir}${age !== null ? ` (${age} TAHUN)` : ""}`,
+    `NIK : ${row.nik}`,
+    `NISN : ${row.nisn}`,
+    `ROMBEL : ${String(row.rombel || "-").toUpperCase()}`,
+    `IBU KANDUNG : ${String(row.nama_ibu || "-").toUpperCase()}`,
+    ...(phones.length > 0 ? [`NO. HP : ${phones.join(", ")}`] : []),
+    ...(kk !== "-" ? [`NO. KK : ${kk}`] : []),
+    ...(alamat !== "-" ? [`ALAMAT : ${String(alamat).toUpperCase()}`] : []),
   ];
 
-  return lines.join("\n");
+  return fields.map((f, i) => `${i === fields.length - 1 ? "└──" : "├──"} ${f}`).join("\n");
 }
 
 export default {
@@ -129,22 +144,15 @@ export default {
 
       const enrich = rows.length <= 3;
       const formatted = await Promise.all(rows.map((row, idx) => formatStudent(row, idx, rows.length, enrich)));
-      const body = formatted.join("\n----------------------------------------------------\n");
+      const body = formatted.join("\n\n");
       const footer =
         rows.length === 15
-          ? `\n[WARN] Menampilkan 15 hasil pertama. Persempit kata kunci.`
+          ? `\n\n_Menampilkan 15 hasil pertama. Persempit kata kunci._`
           : "";
 
       return reply(
-        `\`\`\`\n` +
-        `root@rizzerbot:~# ./ceksiswa --${searchMode.toLowerCase().replace(/\s+/g, "-")} "${input}"\n` +
-        `[200 OK] SMKS TELKOM SANDHY PUTRA JAKARTA (NPSN: 20104462)\n` +
-        `[FOUND] ${rows.length} record(s)\n` +
-        `----------------------------------------------------\n` +
-        `${body}\n` +
-        `----------------------------------------------------\n` +
-        `[SRC] smktelkomjkt.db | simcard.db | dukcapil.db${footer}\n` +
-        `\`\`\``
+        `*SMKS TELKOM SANDHY PUTRA JAKARTA (20104462)*\n\n` +
+        `${body}${footer}`
       );
     } catch (err) {
       logger?.warn?.(`[ceksiswa] gagal: ${err.message}`);
