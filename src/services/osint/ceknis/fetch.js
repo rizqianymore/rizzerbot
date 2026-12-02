@@ -7,11 +7,11 @@ export function parseNisQuery(rawInput) {
   if (!/^[0-9]{5,20}$/.test(query)) {
     return {
       valid: false,
-      reason: "format NIS salah. Harus 5-20 digit angka. Contoh: .ceknis 539241249",
+      reason: "format NIS/NISN salah. Harus 5-20 digit angka. Contoh: .ceknis 539241249",
       query,
     };
   }
-  return { valid: true, query };
+  return { valid: true, query, isNisn: /^[0-9]{10}$/.test(query) };
 }
 
 export function parseMultiNis(rawInput, max = 5) {
@@ -71,7 +71,7 @@ async function fetchWithRedirect(url, { timeoutMs = 10000, maxRedirects = 5 } = 
       redirects++;
       try {
         await res.arrayBuffer();
-      } catch (_) {}
+      } catch (_) { }
       continue;
     }
 
@@ -90,13 +90,32 @@ function mapHttpError(status, snippet) {
   return `HTTP ${status}${snippet ? `: ${snippet.slice(0, 150)}` : ""}`;
 }
 
+function detectCaptcha(text) {
+  const s = String(text || "").toLowerCase();
+  const hit = /grecaptcha|recaptcha|6ldrg58s|captcha|turnstile|cf-turnstile|are you human|verify you are human|unusual traffic/i.exec(s);
+  if (!hit) return null;
+  return { detected: true, type: hit[0], message: "reCAPTCHA/CAPTCHA terdeteksi pada respons server" };
+}
+
 async function parseJsonResponse(res) {
   if (!res.ok) {
     const snippet = (await res.text().catch(() => "")).slice(0, 300);
+    const captcha = detectCaptcha(snippet);
+    if (captcha) {
+      const err = new Error(`${captcha.message}: ${snippet.slice(0, 150)}`);
+      err.captcha = captcha;
+      throw err;
+    }
     throw new Error(mapHttpError(res.status, snippet));
   }
   const text = (await res.text()).trim();
   if (!text) throw new Error("Respon kosong dari server (kemungkinan GAS timeout)");
+  const captcha = detectCaptcha(text);
+  if (captcha) {
+    const err = new Error(`${captcha.message}: ${text.slice(0, 150)}`);
+    err.captcha = captcha;
+    throw err;
+  }
   try {
     return JSON.parse(text);
   } catch (_) {
@@ -116,48 +135,59 @@ function normalizeRows(json) {
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function fetchSiswaByNis(nis, mode = "nis", { retries = 1 } = {}) {
+export async function fetchSiswaByNis(nis, mode = "nis", { retries = 1, logger } = {}) {
   const query = String(nis ?? "").trim();
   const m =
     String(mode ?? "nis")
       .trim()
       .toLowerCase() || "nis";
-  if (!query) throw new Error("NIS wajib diisi");
+  if (!query) throw new Error("NIS/NISN wajib diisi");
 
   const cacheKey = `${getSiswaBaseUrl()}|${m}:${query}`;
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
 
-  const url = buildUrl(query, m);
+  const modes = m === "nisn" ? ["nisn", "nis"] : [m];
   let lastErr = null;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const res = await fetchWithRedirect(url);
-      const json = await parseJsonResponse(res);
-      const rows = normalizeRows(json);
-      cacheSet(cacheKey, rows, rows.length === 0 ? NOTFOUND_TTL_MS : CACHE_TTL_MS);
-      return rows;
-    } catch (err) {
-      lastErr = err;
-      const msg = String(err?.message || "");
-      const retryable = err?.name === "AbortError" || /429|5\d\d|timeout|Timeout|ECONN|fetch failed/i.test(msg);
-      if (retryable && attempt < retries) {
-        await delay(800 * (attempt + 1));
-        continue;
+  for (const currentMode of modes) {
+    const url = buildUrl(query, currentMode);
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        const res = await fetchWithRedirect(url);
+        const json = await parseJsonResponse(res);
+        const rows = normalizeRows(json);
+        if (rows.length === 0 && currentMode === "nisn" && modes.length > 1) {
+          logger?.warn?.(`[ceknis] NISN ${query} tidak ada di mode=nisn, coba mode=nis`);
+          break;
+        }
+        cacheSet(cacheKey, rows, rows.length === 0 ? NOTFOUND_TTL_MS : CACHE_TTL_MS);
+        return rows;
+      } catch (err) {
+        lastErr = err;
+        const msg = String(err?.message || "");
+        const retryable =
+          err?.name === "AbortError" ||
+          err?.name === "TimeoutError" ||
+          /429|5\d\d|timeout|Timeout|ECONN|fetch failed/i.test(msg);
+        if (retryable && attempt < retries) {
+          await delay(800 * (attempt + 1));
+          continue;
+        }
+        if (err?.captcha) throw err;
+        break;
       }
-      break;
     }
   }
 
   try {
     const { brightDataRequest, getBrightDataConfig } = await import("@/src/services/network/brightdata.js");
     if (getBrightDataConfig().apiKey) {
-      const bdRes = await brightDataRequest(url, { format: "json", timeout: 30000 });
+      const bdRes = await brightDataRequest(buildUrl(query, m), { format: "json", timeout: 30000 });
       const rows = normalizeRows(bdRes);
       cacheSet(cacheKey, rows, rows.length === 0 ? NOTFOUND_TTL_MS : CACHE_TTL_MS);
       return rows;
     }
-  } catch (_) {}
+  } catch (_) { }
 
   throw lastErr;
 }
