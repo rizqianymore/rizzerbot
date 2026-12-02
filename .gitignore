@@ -33,8 +33,11 @@ statuses
 
 # Environment Variables & Secrets
 .env
-.env.*
-!.env.example
+config/settings.js
+.env
+config/settings.js.*
+!.env
+config/settings.js.example
 
 # Logs
 logs/

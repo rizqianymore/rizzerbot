@@ -62,7 +62,7 @@ async function browserCheck() {
     const puppeteer = (await import("puppeteer")).default;
     const resolved = puppeteer.executablePath();
     chromePath = typeof resolved === "string" ? resolved : await resolved;
-  } catch (_) {}
+  } catch (_) { }
 
   const chromeOk = Boolean(chromePath) && fs.existsSync(chromePath);
   const parts = [];
@@ -126,7 +126,7 @@ export function formatDoctorReport(report) {
   for (const c of report.optional)
     lines.push(
       `  ${c.ok ? "ok  " : "--  "} ${c.name} (opsional)${c.ok ? "" : `  -> ${c.hint}`}` +
-        (c.detail ? ` [${c.detail}]` : "")
+      (c.detail ? ` [${c.detail}]` : "")
     );
   return lines.join("\n");
 }
