@@ -58,6 +58,7 @@ export async function resolveCommandAccess(
     : normalizedRawSender;
 
   const isSenderOwner =
+    isSelfMessage ||
     db.isOwner(senderJid) ||
     db.isOwner(remoteJid) ||
     db.isBotOwner(botJid, senderJid) ||
