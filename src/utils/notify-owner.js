@@ -42,7 +42,7 @@ export async function notifyPrimaryOwner(sock, { actor, action, target, botJid, 
       await sock.sendMessage(ownerJid, { text: lines.join("\n") });
       return true;
     } catch (err) {
-      console.warn(`[notifyPrimaryOwner] Gagal kirim ke ${digits(ownerJid)}: ${err?.message || err}`);
+      console.warn(`[notifyPrimaryOwner] Gagal kirim ke ${digitsOf(ownerJid)}: ${err?.message || err}`);
       return false;
     }
   } catch (_) {

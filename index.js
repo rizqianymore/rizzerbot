@@ -7,22 +7,6 @@ import fs from "fs";
 import path from "path";
 
 try {
-  const atDir = path.join(process.cwd(), "node_modules", "@");
-  if (fs.existsSync(atDir) && fs.lstatSync(atDir).isSymbolicLink()) {
-    fs.unlinkSync(atDir);
-  }
-  if (!fs.existsSync(atDir)) {
-    fs.mkdirSync(atDir, { recursive: true });
-  }
-  for (const t of ["src", "config", "custom"]) {
-    const linkPath = path.join(atDir, t);
-    if (!fs.existsSync(linkPath)) {
-      try {
-        fs.symlinkSync(path.join("..", "..", t), linkPath, process.platform === "win32" ? "junction" : "dir");
-      } catch (_) { }
-    }
-  }
-
   const cwdFiles = fs.readdirSync(process.cwd());
   for (const f of cwdFiles) {
     if (f.startsWith(".node_modules-")) {

@@ -316,8 +316,6 @@ export async function unifiedDownload(
       const conv = await ensureVideoCompatible(buffer);
 
       if (conv && conv.length > 100) buffer = conv;
-    } else if (t === "audio") {
-
     }
   }
 
