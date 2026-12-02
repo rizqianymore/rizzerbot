@@ -1,0 +1,127 @@
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import { DatabaseSync } from "node:sqlite";
+import { searchSimcardByPhone, searchSimcardByNik } from "@/src/services/osint/simcardService.js";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const SISWA_DB_PATH = path.resolve(__dirname, "../../../database/smktelkomjkt.db");
+
+let dbInstance = null;
+
+function getSiswaDb() {
+  if (dbInstance) return dbInstance;
+  if (!fs.existsSync(SISWA_DB_PATH)) return null;
+
+  dbInstance = new DatabaseSync(SISWA_DB_PATH, { readOnly: true });
+  dbInstance.exec("PRAGMA query_only = 1;");
+  return dbInstance;
+}
+
+function isPhoneInput(raw) {
+  const cleaned = String(raw || "").replace(/[\s\-().+]/g, "");
+  if (!/^\d+$/.test(cleaned)) return false;
+  if (cleaned.startsWith("08") || cleaned.startsWith("628")) return cleaned.length >= 9 && cleaned.length <= 15;
+  return cleaned.length >= 9 && cleaned.length <= 15 && cleaned.length !== 10 && cleaned.length !== 16;
+}
+
+function formatStudent(row, index, total) {
+  const simRows = searchSimcardByNik(row.nik);
+  const phones = [...new Set(simRows.map((s) => s.phone).filter(Boolean))];
+  const header = total > 1 ? `*#${index + 1}. ${row.nama}*` : `*${row.nama}*`;
+
+  const lines = [
+    header,
+    `│ *JK:* ${row.jk === "L" ? "Laki-laki (L)" : row.jk === "P" ? "Perempuan (P)" : row.jk}`,
+    `│ *Tgl Lahir:* ${row.tgl_lahir}`,
+    `│ *NIK:* \`${row.nik}\``,
+    `│ *NISN:* \`${row.nisn}\``,
+    `│ *Rombel:* ${row.rombel}`,
+    `│ *Ibu Kandung:* ${row.nama_ibu}`,
+  ];
+
+  if (phones.length > 0) {
+    lines.push(`│ *No. HP:* ${phones.map((p) => `\`${p}\``).join(", ")}`);
+  }
+
+  return lines.join("\n");
+}
+
+export default {
+  name: "ceksiswa",
+  aliases: ["siswa", "carisiswa"],
+  description: "Cek data siswa SMKS Telkom Sandhy Putra Jakarta by nama atau nomor HP",
+  usage: "<nama siswa / nomor HP / NIK / NISN>",
+  premiumOnly: true,
+  cooldownMs: 5000,
+  category: "OSINT",
+  run: async (_sock, _msg, args, { reply, sendTyping, prefix, logger }) => {
+    const p = prefix || ".";
+    const input = (args || []).join(" ").trim();
+
+    if (!input) {
+      return reply(
+        `*CEK SISWA — SMKS TELKOM SANDHY PUTRA JAKARTA*\n\n` +
+        `Masukkan nama siswa atau nomor HP.\n\n` +
+        `*Contoh:*\n` +
+        `│ \`${p}ceksiswa Muhammad Askar\`\n` +
+        `│ \`${p}ceksiswa 081234567890\`\n` +
+        `│ \`${p}ceksiswa 3103094817\` _(NISN)_`
+      );
+    }
+
+    const db = getSiswaDb();
+    if (!db) {
+      return reply("Database `smktelkomjkt.db` tidak ditemukan.");
+    }
+
+    await sendTyping();
+
+    try {
+      let rows = [];
+      let searchMode = "Nama";
+      const digits = input.replace(/\D/g, "");
+
+      if (isPhoneInput(input)) {
+        searchMode = "Nomor HP";
+        const simResults = searchSimcardByPhone(input);
+        const niks = [...new Set(simResults.map((r) => String(r.nik || "").trim()).filter(Boolean))];
+        if (niks.length > 0) {
+          const placeholders = niks.map(() => "?").join(", ");
+          rows = db.prepare(`SELECT * FROM siswa WHERE nik IN (${placeholders}) LIMIT 15`).all(...niks);
+        }
+      } else if (digits.length === 16 && digits === input.replace(/\s+/g, "")) {
+        searchMode = "NIK";
+        rows = db.prepare("SELECT * FROM siswa WHERE nik = ? LIMIT 10").all(digits);
+      } else if (digits.length === 10 && digits === input.replace(/\s+/g, "")) {
+        searchMode = "NISN";
+        rows = db.prepare("SELECT * FROM siswa WHERE nisn = ? LIMIT 10").all(digits);
+      } else {
+        rows = db.prepare("SELECT * FROM siswa WHERE LOWER(nama) LIKE LOWER(?) ORDER BY no ASC LIMIT 15").all(`%${input}%`);
+      }
+
+      if (!rows || rows.length === 0) {
+        return reply(
+          `Data siswa untuk *${input}* (pencarian via ${searchMode}) tidak ditemukan di database SMKS Telkom Sandhy Putra Jakarta.`
+        );
+      }
+
+      const body = rows.map((row, idx) => formatStudent(row, idx, rows.length)).join("\n\n");
+      const footer =
+        rows.length === 15
+          ? `\n\n_Menampilkan 15 hasil pertama. Persempit kata kunci jika belum sesuai._`
+          : "";
+
+      return reply(
+        `*HASIL CEK SISWA (${rows.length} ditemukan)*\n` +
+        `Sekolah: *SMKS TELKOM SANDHY PUTRA JAKARTA* (NPSN: \`20104462\`)\n` +
+        `Filter: ${searchMode} — \`${input}\`\n\n` +
+        `${body}${footer}`
+      );
+    } catch (err) {
+      logger?.warn?.(`[ceksiswa] gagal: ${err.message}`);
+      return reply(`Gagal memproses: ${err.message}`);
+    }
+  },
+};
