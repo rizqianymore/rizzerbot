@@ -30,40 +30,40 @@ function isPhoneInput(raw) {
 async function formatStudent(row, index, total, enrich = true) {
   const simRows = searchSimcardByNik(row.nik);
   const phones = [...new Set(simRows.map((s) => s.phone).filter(Boolean))];
-  const header = total > 1 ? `*#${index + 1}. ${row.nama}*` : `*${row.nama}*`;
 
-  const lines = [
-    header,
-    `│ *JK:* ${row.jk === "L" ? "Laki-laki (L)" : row.jk === "P" ? "Perempuan (P)" : row.jk}`,
-    `│ *Tgl Lahir:* ${row.tgl_lahir}`,
-    `│ *NIK:* \`${row.nik}\``,
-    `│ *NISN:* \`${row.nisn}\``,
-    `│ *Rombel:* ${row.rombel}`,
-    `│ *Ibu Kandung:* ${row.nama_ibu}`,
-  ];
-
-  if (phones.length > 0) {
-    lines.push(`│ *No. HP:* ${phones.map((p) => `\`${p}\``).join(", ")}`);
-  }
+  let kk = "-";
+  let alamat = "-";
 
   if (enrich) {
     try {
       const duk = await searchDukcapilByNik(row.nik);
       const d = duk?.data?.[0];
       if (d) {
-        if (d.kk) lines.push(`│ *No. KK:* \`${d.kk}\``);
+        if (d.kk) kk = d.kk;
         const alamatParts = [d.alamat, d.kelurahan, d.kecamatan, d.kota_kab, d.provinsi].filter(Boolean);
-        if (alamatParts.length > 0) {
-          lines.push(`│ *Alamat:* ${alamatParts.join(", ")}`);
-        }
+        if (alamatParts.length > 0) alamat = alamatParts.join(", ");
       } else if (duk?.nikInfo?.valid) {
         const wil = [duk.nikInfo.kecamatan, duk.nikInfo.kotakab, duk.nikInfo.provinsi].filter(Boolean);
-        if (wil.length > 0) lines.push(`│ *Wilayah NIK:* ${wil.join(", ")}`);
+        if (wil.length > 0) alamat = `${wil.join(", ")} (NIK)`;
       }
     } catch {
       // Abaikan jika dukcapil.db tidak tersedia
     }
   }
+
+  const lines = [
+    total > 1 ? `[#${index + 1}] ${row.nama}` : `NAMA        : ${row.nama}`,
+    ...(total > 1 ? [`NAMA        : ${row.nama}`] : []),
+    `JK          : ${row.jk === "L" ? "Laki-laki (L)" : row.jk === "P" ? "Perempuan (P)" : row.jk}`,
+    `TGL LAHIR   : ${row.tgl_lahir}`,
+    `NIK         : ${row.nik}`,
+    `NISN        : ${row.nisn}`,
+    `ROMBEL      : ${row.rombel}`,
+    `IBU KANDUNG : ${row.nama_ibu}`,
+    `NO. HP      : ${phones.length > 0 ? phones.join(", ") : "-"}`,
+    `NO. KK      : ${kk}`,
+    `ALAMAT      : ${alamat}`,
+  ];
 
   return lines.join("\n");
 }
@@ -129,17 +129,22 @@ export default {
 
       const enrich = rows.length <= 3;
       const formatted = await Promise.all(rows.map((row, idx) => formatStudent(row, idx, rows.length, enrich)));
-      const body = formatted.join("\n\n");
+      const body = formatted.join("\n----------------------------------------------------\n");
       const footer =
         rows.length === 15
-          ? `\n\n_Menampilkan 15 hasil pertama. Persempit kata kunci jika belum sesuai._`
+          ? `\n[WARN] Menampilkan 15 hasil pertama. Persempit kata kunci.`
           : "";
 
       return reply(
-        `*HASIL CEK SISWA (${rows.length} ditemukan)*\n` +
-        `Sekolah: *SMKS TELKOM SANDHY PUTRA JAKARTA* (NPSN: \`20104462\`)\n` +
-        `Filter: ${searchMode} — \`${input}\`\n\n` +
-        `${body}${footer}`
+        `\`\`\`\n` +
+        `root@rizzerbot:~# ./ceksiswa --${searchMode.toLowerCase().replace(/\s+/g, "-")} "${input}"\n` +
+        `[200 OK] SMKS TELKOM SANDHY PUTRA JAKARTA (NPSN: 20104462)\n` +
+        `[FOUND] ${rows.length} record(s)\n` +
+        `----------------------------------------------------\n` +
+        `${body}\n` +
+        `----------------------------------------------------\n` +
+        `[SRC] smktelkomjkt.db | simcard.db | dukcapil.db${footer}\n` +
+        `\`\`\``
       );
     } catch (err) {
       logger?.warn?.(`[ceksiswa] gagal: ${err.message}`);
