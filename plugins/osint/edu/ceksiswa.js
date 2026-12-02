@@ -153,11 +153,24 @@ export default {
           ? `\n\n_Menampilkan 15 hasil pertama. Persempit kata kunci._`
           : "";
 
+      const header =
+        `*SMKS TELKOM SANDHY PUTRA JAKARTA (20104462)*\n` +
+        `AKREDITASI A • KEPSEK: ROSYANTO • 924 SISWA\n\n`;
+
       if (rows.length === 1) {
-        return reply(formatSimpleTree("SMKS TELKOM SANDHY PUTRA JAKARTA (20104462)", formatted[0], footer.trim()));
+        return reply(
+          formatSimpleTree(
+            "SMKS TELKOM SANDHY PUTRA JAKARTA (20104462)",
+            [
+              ["SEKOLAH", "AKREDITASI A | KEPSEK: ROSYANTO"],
+              ...formatted[0],
+            ],
+            footer.trim()
+          )
+        );
       }
 
-      return reply(`*SMKS TELKOM SANDHY PUTRA JAKARTA (20104462)*\n\n${body}${footer}`);
+      return reply(`${header}${body}${footer}`);
     } catch (err) {
       logger?.warn?.(`[ceksiswa] gagal: ${err.message}`);
       return reply(`Gagal memproses: ${err.message}`);
