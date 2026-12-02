@@ -26,6 +26,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Prepare example config for CI
+        run: test -f config/settings.js || cp config/settings.example.js config/settings.js
+
       - name: Run ESLint (tanpa warning menggagalkan build)
         run: npx eslint . --max-warnings=999
 
