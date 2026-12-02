@@ -2,48 +2,15 @@ import { cookieJar } from "./cookies.js";
 import { getRandomDevice } from "./devices.js";
 import { StealthBrowserCore } from "./browser-core.js";
 import { waitForClearance, findCustomHandler } from "./protection.js";
+import { fingerprintManager } from "./fingerprint.js";
 
 export class StealthBrowserManager extends StealthBrowserCore {
-  async preparePage(page, device) {
-    const d = device || getRandomDevice("desktop");
-    await page.setViewport(d.viewport || { width: 1280, height: 800 });
-    await page.setUserAgent(d.userAgent);
-    await page.evaluateOnNewDocument(() => {
-      Object.defineProperty(navigator, "webdriver", { get: () => undefined });
-
-      window.chrome = { runtime: {}, loadTimes: () => { }, csi: () => { }, app: {} };
-
-      Object.defineProperty(navigator, "plugins", {
-        get: () => [1, 2, 3, 4, 5],
-      });
-
-      Object.defineProperty(navigator, "languages", {
-        get: () => ["id-ID", "id", "en-US", "en"],
-      });
-
-      Object.defineProperty(navigator, "hardwareConcurrency", {
-        get: () => 8,
-      });
-
-      Object.defineProperty(navigator, "deviceMemory", {
-        get: () => 8,
-      });
-
-      // Canvas fingerprint noise spoofing
-      try {
-        const originalToDataURL = HTMLCanvasElement.prototype.toDataURL;
-        HTMLCanvasElement.prototype.toDataURL = function (...args) {
-          return originalToDataURL.apply(this, args);
-        };
-      } catch (_) { }
-
-      const originalQuery = window.navigator.permissions.query;
-      window.navigator.permissions.query = (parameters) =>
-        parameters.name === "notifications"
-          ? Promise.resolve({ state: Notification.permission })
-          : originalQuery(parameters);
-    });
-    return d;
+  async preparePage(page, device, domain = "") {
+    const fp = fingerprintManager.generateFingerprint(domain);
+    if (device?.userAgent) fp.userAgent = device.userAgent;
+    if (device?.viewport) fp.viewport = device.viewport;
+    await fingerprintManager.applyToPage(page, fp);
+    return fp;
   }
 
   restoreCookies(page, targetUrl) {
