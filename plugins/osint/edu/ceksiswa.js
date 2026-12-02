@@ -4,6 +4,7 @@ import { fileURLToPath } from "url";
 import { DatabaseSync } from "node:sqlite";
 import { searchSimcardByPhone, searchSimcardByNik } from "@/src/services/osint/simcardService.js";
 import { searchByNik as searchDukcapilByNik } from "@/src/services/osint/dukcapilService.js";
+import { formatSimpleTree } from "@/src/utils/format.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,7 +41,7 @@ function calcAge(tglLahir) {
   return age >= 0 ? age : null;
 }
 
-async function formatStudent(row, _index, _total, enrich = true) {
+async function formatStudentEntries(row, enrich = true) {
   const simRows = searchSimcardByNik(row.nik);
   const phones = [...new Set(simRows.map((s) => s.phone).filter(Boolean))];
 
@@ -67,20 +68,18 @@ async function formatStudent(row, _index, _total, enrich = true) {
   const age = calcAge(row.tgl_lahir);
   const jkLabel = row.jk === "L" ? "LAKI-LAKI (L)" : row.jk === "P" ? "PEREMPUAN (P)" : String(row.jk || "-").toUpperCase();
 
-  const fields = [
-    `NAMA : ${String(row.nama || "-").toUpperCase()}`,
-    `JK : ${jkLabel}`,
-    `TGL LAHIR : ${row.tgl_lahir}${age !== null ? ` (${age} TAHUN)` : ""}`,
-    `NIK : ${row.nik}`,
-    `NISN : ${row.nisn}`,
-    `ROMBEL : ${String(row.rombel || "-").toUpperCase()}`,
-    `IBU KANDUNG : ${String(row.nama_ibu || "-").toUpperCase()}`,
-    ...(phones.length > 0 ? [`NO. HP : ${phones.join(", ")}`] : []),
-    ...(kk !== "-" ? [`NO. KK : ${kk}`] : []),
-    ...(alamat !== "-" ? [`ALAMAT : ${String(alamat).toUpperCase()}`] : []),
+  return [
+    ["NAMA", String(row.nama || "-").toUpperCase()],
+    ["JK", jkLabel],
+    ["TGL LAHIR", `${row.tgl_lahir}${age !== null ? ` (${age} TAHUN)` : ""}`],
+    ["NIK", row.nik],
+    ["NISN", row.nisn],
+    ["ROMBEL", String(row.rombel || "-").toUpperCase()],
+    ["IBU KANDUNG", String(row.nama_ibu || "-").toUpperCase()],
+    ...(phones.length > 0 ? [["NO. HP", phones.join(", ")]] : []),
+    ...(kk !== "-" ? [["NO. KK", kk]] : []),
+    ...(alamat !== "-" ? [["ALAMAT", String(alamat).toUpperCase()]] : []),
   ];
-
-  return fields.map((f, i) => `${i === fields.length - 1 ? "└──" : "├──"} ${f}`).join("\n");
 }
 
 export default {
@@ -143,17 +142,22 @@ export default {
       }
 
       const enrich = rows.length <= 3;
-      const formatted = await Promise.all(rows.map((row, idx) => formatStudent(row, idx, rows.length, enrich)));
-      const body = formatted.join("\n\n");
+      const formatted = await Promise.all(rows.map((row) => formatStudentEntries(row, enrich)));
+      const body = formatted
+        .map((entries) =>
+          entries.map((e, i) => `${i === entries.length - 1 ? "└──" : "├──"} ${e[0]} : ${e[1]}`).join("\n")
+        )
+        .join("\n\n");
       const footer =
         rows.length === 15
           ? `\n\n_Menampilkan 15 hasil pertama. Persempit kata kunci._`
           : "";
 
-      return reply(
-        `*SMKS TELKOM SANDHY PUTRA JAKARTA (20104462)*\n\n` +
-        `${body}${footer}`
-      );
+      if (rows.length === 1) {
+        return reply(formatSimpleTree("SMKS TELKOM SANDHY PUTRA JAKARTA (20104462)", formatted[0], footer.trim()));
+      }
+
+      return reply(`*SMKS TELKOM SANDHY PUTRA JAKARTA (20104462)*\n\n${body}${footer}`);
     } catch (err) {
       logger?.warn?.(`[ceksiswa] gagal: ${err.message}`);
       return reply(`Gagal memproses: ${err.message}`);
