@@ -3,6 +3,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { DatabaseSync } from "node:sqlite";
 import { searchSimcardByPhone, searchSimcardByNik } from "@/src/services/osint/simcardService.js";
+import { searchByNik as searchDukcapilByNik } from "@/src/services/osint/dukcapilService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,7 +27,7 @@ function isPhoneInput(raw) {
   return cleaned.length >= 9 && cleaned.length <= 15 && cleaned.length !== 10 && cleaned.length !== 16;
 }
 
-function formatStudent(row, index, total) {
+async function formatStudent(row, index, total, enrich = true) {
   const simRows = searchSimcardByNik(row.nik);
   const phones = [...new Set(simRows.map((s) => s.phone).filter(Boolean))];
   const header = total > 1 ? `*#${index + 1}. ${row.nama}*` : `*${row.nama}*`;
@@ -43,6 +44,25 @@ function formatStudent(row, index, total) {
 
   if (phones.length > 0) {
     lines.push(`│ *No. HP:* ${phones.map((p) => `\`${p}\``).join(", ")}`);
+  }
+
+  if (enrich) {
+    try {
+      const duk = await searchDukcapilByNik(row.nik);
+      const d = duk?.data?.[0];
+      if (d) {
+        if (d.kk) lines.push(`│ *No. KK:* \`${d.kk}\``);
+        const alamatParts = [d.alamat, d.kelurahan, d.kecamatan, d.kota_kab, d.provinsi].filter(Boolean);
+        if (alamatParts.length > 0) {
+          lines.push(`│ *Alamat:* ${alamatParts.join(", ")}`);
+        }
+      } else if (duk?.nikInfo?.valid) {
+        const wil = [duk.nikInfo.kecamatan, duk.nikInfo.kotakab, duk.nikInfo.provinsi].filter(Boolean);
+        if (wil.length > 0) lines.push(`│ *Wilayah NIK:* ${wil.join(", ")}`);
+      }
+    } catch {
+      // Abaikan jika dukcapil.db tidak tersedia
+    }
   }
 
   return lines.join("\n");
@@ -107,7 +127,9 @@ export default {
         );
       }
 
-      const body = rows.map((row, idx) => formatStudent(row, idx, rows.length)).join("\n\n");
+      const enrich = rows.length <= 3;
+      const formatted = await Promise.all(rows.map((row, idx) => formatStudent(row, idx, rows.length, enrich)));
+      const body = formatted.join("\n\n");
       const footer =
         rows.length === 15
           ? `\n\n_Menampilkan 15 hasil pertama. Persempit kata kunci jika belum sesuai._`
