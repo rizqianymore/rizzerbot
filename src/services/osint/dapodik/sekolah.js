@@ -68,31 +68,50 @@ async function searchThenDetail(query) {
 }
 
 export function formatSekolah(row) {
-  let text = `*OSINT TOOLS - DATA SEKOLAH DAPODIK*
-`;
-  text += `└─ NPSN       : ${row.npsn || "-"}
-`;
-  text += `└─ Nama       : ${row.nama || "-"}
-`;
-  text += `└─ Bentuk     : ${row.bentuk_pendidikan || "-"}
-`;
-  text += `└─ Status     : ${row.status || "-"}
-`;
-  text += `└─ Alamat     : ${row.alamat || "-"}
-`;
-  text += `└─ Desa/Kel   : ${row.desa_kelurahan || "-"}
-`;
-  text += `└─ Kecamatan  : ${row.kecamatan || "-"}
-`;
-  text += `└─ Kota/Kab   : ${row.kabupaten_kota || "-"}
-`;
-  text += `└─ Provinsi   : ${row.provinsi || "-"}
-`;
-  text += `└─ Akreditasi : ${row.akreditasi || "-"}
-`;
-  text += `│
-`;
-  return text;
+  const alamatFull = [
+    row.alamat_jalan || row.alamat,
+    row.rt || row.rw ? `RT ${row.rt || "-"} / RW ${row.rw || "-"}` : "",
+    row.kode_pos ? `Kode Pos ${row.kode_pos}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const lines = [
+    `*OSINT TOOLS - DATA SEKOLAH DAPODIK*`,
+    `└─ NPSN       : ${neat(row.npsn)}`,
+    `└─ Nama       : ${neat(row.nama)}`,
+    `└─ Bentuk     : ${neat(row.bentuk_pendidikan || row.jenjang)}`,
+    `└─ Status     : ${neat(row.status_sekolah || row.status)}`,
+    `└─ Kepemilikan: ${neat(row.status_kepemilikan)}`,
+    `└─ Kepsek     : ${neat(row.nama_kepsek)}`,
+    `└─ Akreditasi : ${neat(row.akreditasi)}`,
+    `└─ SK Izin    : ${neat(row.sk_izin_operasional)}${row.tlg_sk_izin_operasional ? ` (${row.tlg_sk_izin_operasional})` : ""}`,
+    ``,
+    `*LOKASI & WILAYAH*`,
+    `└─ Alamat     : ${alamatFull || "-"}`,
+    `└─ Desa/Kel   : ${neat(row.desa_kelurahan)}`,
+    `└─ Kecamatan  : ${neat(row.kecamatan)}`,
+    `└─ Kota/Kab   : ${neat(row.kabupaten || row.kabupaten_kota)}`,
+    `└─ Provinsi   : ${neat(row.provinsi)}`,
+  ];
+
+  if (row.lintang && row.bujur) {
+    lines.push(`└─ Koordinat  : ${row.lintang}, ${row.bujur}`);
+    lines.push(`└─ Maps       : https://maps.google.com/?q=${row.lintang},${row.bujur}`);
+  }
+
+  lines.push(
+    ``,
+    `*STATISTIK & SARANA (Semester ${neat(row.semester)})*`,
+    `└─ Siswa      : ${row.pd ?? 0} (L: ${row.pd_l ?? 0} | P: ${row.pd_p ?? 0})`,
+    `└─ Rombel     : ${row.rombel ?? 0} | Ruang Kelas: ${row.ruang_kelas ?? 0}`,
+    `└─ PTK/Guru   : ${row.jum_ptk ?? 0} (Guru: ${row.jum_guru ?? 0} | Tendik: ${row.jum_tendik ?? 0})`,
+    `└─ Fasilitas  : Perpus ${row.perpus ?? 0} | Lab Kom ${row.lab_kom ?? 0} | Lab Bahasa ${row.lab_bahasa ?? 0}`,
+    `└─ Listrik/Net: ${neat(row.sumber_listrik)} ${row.daya_listrik ? `(${row.daya_listrik} VA)` : ""} | ${neat(row.internet_provider)}${row.internet_bandwidth ? ` (${row.internet_bandwidth} Mbps)` : ""}`,
+    `└─ Update     : ${neat(row.tanggal_update)}`
+  );
+
+  return lines.join("\n");
 }
 
 function formatList(query, items) {

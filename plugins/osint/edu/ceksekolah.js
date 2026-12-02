@@ -15,12 +15,12 @@ export default {
     if (!input) {
       return reply(
         `*CEK SEKOLAH — DAPODIK*\n\n` +
-          `Masukkan nama sekolah atau NPSN (8 digit).\n\n` +
-          `*Contoh:*\n` +
-          `│ \`${currentPrefix}ceksekolah SMAN 1 Jakarta\`\n` +
-          `│ \`${currentPrefix}sekolah SDN Menteng 01\`\n` +
-          `│ \`${currentPrefix}npsn 20100216\`\n\n` +
-          `_Sumber: dapo.kemendikdasmen.go.id (akreditasi, alamat, jumlah siswa & guru)_`
+        `Masukkan nama sekolah atau NPSN (8 digit).\n\n` +
+        `*Contoh:*\n` +
+        `│ \`${currentPrefix}ceksekolah SMAN 1 Jakarta\`\n` +
+        `│ \`${currentPrefix}sekolah SDN Menteng 01\`\n` +
+        `│ \`${currentPrefix}npsn 20100216\`\n\n` +
+        `_Sumber: dapo.kemendikdasmen.go.id (akreditasi, alamat, jumlah siswa & guru)_`
       );
     }
 
@@ -30,8 +30,8 @@ export default {
       if (result.error) {
         return reply(
           `${result.error}\n\n` +
-            `Gunakan: \`${currentPrefix}ceksekolah <nama / NPSN>\`\n` +
-            `Contoh: \`${currentPrefix}ceksekolah SMAN 3 Bandung\``
+          `Gunakan: \`${currentPrefix}ceksekolah <nama / NPSN>\`\n` +
+          `Contoh: \`${currentPrefix}ceksekolah SMAN 3 Bandung\``
         );
       }
       return reply(result.text);
