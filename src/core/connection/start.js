@@ -170,8 +170,9 @@ export async function startBot() {
       // Timeout lebih pendek = gagal cepat & reconnect cepat, bukan bot "nyala tapi diam".
       connectTimeoutMs: 20000,
       defaultQueryTimeoutMs: 20000,
-      // Event pesan kita sendiri tidak perlu diproses ulang sebagai perintah.
-      emitOwnEvents: false,
+      // Izinkan event pesan dari akun sendiri (fromMe=true) agar mode self tetap jalan;
+      // echo balasan bot sendiri sudah difilter oleh isBotEchoMessage di access.js.
+      emitOwnEvents: true,
       fireInitQueries: true,
       retryRequestDelayMs: 350,
       maxMsgRetryCount: 5,
