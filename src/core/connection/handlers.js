@@ -203,12 +203,16 @@ export function attachMessageHandler(sock) {
   }
 
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
-    // Diagnostic sementara: lihat event apa yang benar-benar masuk dari Baileys.
-    // Hanya "notify" = pesan real-time baru. "append" adalah history/sync saat
-    // connect ulang — memprosesnya yang bikin bot kerasa delay & jawab pesan lama.
-    if (type !== "notify") return;
-    // Jangan proses apapun sebelum koneksi benar-benar open di sesi ini.
-    if (!connectionState.isReady || !connectionState.startedAtSec) return;
+    if (type !== "notify") {
+      if (messages?.length) {
+        logger.info(`[Upsert Skip] type=${type}, count=${messages.length}`);
+      }
+      return;
+    }
+    if (!connectionState.isReady || !connectionState.startedAtSec) {
+      logger.warn(`[Upsert Skip] not ready (isReady=${connectionState.isReady}, startedAtSec=${connectionState.startedAtSec})`);
+      return;
+    }
 
     for (const msg of messages) {
       try {
