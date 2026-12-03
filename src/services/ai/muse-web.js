@@ -1,4 +1,5 @@
 import { AI_TIMEOUT_MS, AIError, mkWaiter } from "./util.js";
+import { db } from "@/src/core/database.js";
 
 const GRAPHQL_ENDPOINT = "https://graph.meta.ai/graphql";
 
@@ -51,8 +52,13 @@ export function resolveMuseModel(input) {
   return MUSE_MODELS[DEFAULT_MUSE_MODEL];
 }
 
+function getMuseCookieRaw() {
+  const s = db.main?.().getSettings?.() || db.getSettings?.() || {};
+  return s.museCookie || process.env.MUSE_COOKIE || process.env.META_COOKIE || "";
+}
+
 export function isMuseConfigured() {
-  return Boolean(process.env.MUSE_COOKIE || process.env.META_COOKIE);
+  return Boolean(getMuseCookieRaw());
 }
 
 export function parseCookies(rawCookie) {
@@ -68,6 +74,16 @@ export function parseCookies(rawCookie) {
           .join("; ");
       }
     } catch (_) { }
+  }
+  if (str.includes("\t") && (str.includes("# Netscape") || str.includes(".muse.ai"))) {
+    return str
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#"))
+      .map((line) => line.split("\t"))
+      .filter((parts) => parts.length >= 7 && parts[5] && parts[6] !== undefined)
+      .map((parts) => `${parts[5]}=${parts[6]}`)
+      .join("; ");
   }
   return str;
 }
@@ -132,12 +148,42 @@ function getRandomLsd() {
   return str;
 }
 
+const AUTH_CHECK_URL = "https://muse.ai/api/auth/check";
+let cachedToken = { cookieHash: "", token: "", expiresAt: 0 };
+
+async function getMuseAccessToken(cookieString, userAgent) {
+  if (!cookieString) return "";
+  const now = Date.now();
+  if (cachedToken.token && cachedToken.cookieHash === cookieString && cachedToken.expiresAt > now) {
+    return cachedToken.token;
+  }
+
+  const res = await fetch(AUTH_CHECK_URL, {
+    method: "POST",
+    headers: {
+      "User-Agent": userAgent,
+      Accept: "*/*",
+      Origin: "https://muse.ai",
+      Referer: "https://muse.ai/",
+      Cookie: cookieString,
+    },
+  });
+
+  if (!res.ok) return "";
+  const data = await res.json().catch(() => null);
+  const token = data?.ok && data?.access_token ? String(data.access_token) : "";
+  if (token) {
+    cachedToken = { cookieHash: cookieString, token, expiresAt: now + 10 * 60 * 1000 };
+  }
+  return token;
+}
+
 export async function askMuseWeb(prompt, options = {}) {
   const clean = String(prompt || "").trim();
   if (!clean) throw new AIError("Prompt tidak boleh kosong.", { source: "muse-web", code: "INPUT" });
 
   const selectedModel = resolveMuseModel(options.model || options.prefer);
-  const rawCookie = process.env.MUSE_COOKIE || process.env.META_COOKIE;
+  const rawCookie = getMuseCookieRaw();
   const cookieString = parseCookies(rawCookie);
   const cookieStatus = checkCookieHealth(cookieString);
 
@@ -146,6 +192,7 @@ export async function askMuseWeb(prompt, options = {}) {
 
   const randomUA = USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
   const isChrome = randomUA.includes("Chrome");
+  const accessToken = await getMuseAccessToken(cookieString, randomUA).catch(() => "");
 
   const headers = {
     "User-Agent": randomUA,
@@ -157,6 +204,7 @@ export async function askMuseWeb(prompt, options = {}) {
     "Sec-Fetch-Dest": "empty",
     "Sec-Fetch-Mode": "cors",
     "Sec-Fetch-Site": "same-site",
+    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     ...(isChrome
       ? {
         "sec-ch-ua": '"Not A(Brand";v="8", "Chromium";v="133", "Google Chrome";v="133"',
