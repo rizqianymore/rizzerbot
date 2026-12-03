@@ -273,13 +273,13 @@ export function attachMessageHandler(sock) {
             (sock?.user?.id && db.sameUser(sender, sock.user.id)) ||
             (sock?.user?.lid && db.sameUser(sender, sock.user.lid));
 
-          // Owner boleh kirim sedikit sebelum open (misal HP clock skew), user biasa tidak.
+          // Owner boleh kirim sedikit sebelum open (misal HP/VPS clock skew), user biasa tidak.
           const startupBase = connectionState.startedAtSec;
-          const backfillSec = isOwnerSender ? 15 : 2;
+          const backfillSec = isOwnerSender ? 60 : 5;
           if (ts < startupBase - backfillSec) continue;
 
           const ageMs = Date.now() - ts * 1000;
-          const maxAgeMs = isOwnerSender ? 2 * 60 * 1000 : 45 * 1000;
+          const maxAgeMs = isOwnerSender ? 5 * 60 * 1000 : 60 * 1000;
           if (ageMs > maxAgeMs) continue;
         }
 
