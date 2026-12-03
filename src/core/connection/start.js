@@ -12,7 +12,7 @@ import { logger } from "./logger.js";
 import { connectionState } from "./state.js";
 import { attachConnectionEvents, attachMessageHandler } from "./handlers.js";
 import { startKeepAlive, startStabilityWatchdog } from "./keepalive.js";
-import { recordDecryptionFailure, resetSessionIfThresholdReached } from "@/src/core/session-recovery.js";
+import { recordDecryptionFailure, resetSessionIfThresholdReached, pruneStaleSessionFiles } from "@/src/core/session-recovery.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -65,6 +65,10 @@ export async function startBot() {
     const authDir = path.join(__dirname, "..", "..", "..", "assets", "sessions", "primary_bot");
     if (!fs.existsSync(authDir)) {
       fs.mkdirSync(authDir, { recursive: true });
+    }
+    const pruned = pruneStaleSessionFiles(authDir);
+    if (pruned.removed > 0) {
+      logger.info(`[SessionRecovery] Membersihkan ${pruned.removed} file sesi lama (sisa: ${pruned.remaining}).`);
     }
 
     const credsPath = path.join(authDir, "creds.json");

@@ -212,3 +212,47 @@ export function getSessionRecoveryStats() {
   }
   return stats;
 }
+
+export function pruneStaleSessionFiles(authDir, { maxAgeMs = 7 * 24 * 60 * 60 * 1000, maxFiles = 300, forceAllSignal = false } = {}) {
+  if (!authDir || !fs.existsSync(authDir)) return { removed: 0, remaining: 0 };
+  const now = Date.now();
+  const entries = fs.readdirSync(authDir);
+  const candidates = [];
+
+  for (const name of entries) {
+    if (name === "creds.json" || name.startsWith("app-state-sync")) continue;
+    if (!name.startsWith("session-") && !name.startsWith("sender-key-") && !name.startsWith("pre-key-")) continue;
+    const full = path.join(authDir, name);
+    try {
+      const stat = fs.statSync(full);
+      if (!stat.isFile()) continue;
+      candidates.push({ name, full, mtimeMs: stat.mtimeMs });
+    } catch { }
+  }
+
+  let removed = 0;
+  if (forceAllSignal) {
+    for (const item of candidates) {
+      try {
+        fs.unlinkSync(item.full);
+        removed += 1;
+      } catch { }
+    }
+    return { removed, remaining: 0 };
+  }
+
+  candidates.sort((a, b) => a.mtimeMs - b.mtimeMs);
+  for (let i = 0; i < candidates.length; i++) {
+    const item = candidates[i];
+    const isOld = now - item.mtimeMs > maxAgeMs;
+    const overLimit = candidates.length - removed > maxFiles;
+    if (isOld || overLimit) {
+      try {
+        fs.unlinkSync(item.full);
+        removed += 1;
+      } catch { }
+    }
+  }
+
+  return { removed, remaining: candidates.length - removed };
+}
