@@ -15,15 +15,15 @@ export function startKeepAlive(sock, { logger = console, restart = null, interva
       fails += 1;
       try {
         logger?.warn?.(`[KeepAlive] Soket WebSocket tertutup (${fails}/${MAX_FAILS})`);
-      } catch (_) {}
+      } catch (_) { }
       if (fails >= MAX_FAILS) {
         fails = 0;
         try {
           logger?.warn?.("[KeepAlive] Soket WhatsApp tertutup/zombie, memulai auto-reconnect...");
-        } catch (_) {}
+        } catch (_) { }
         try {
           await restart?.();
-        } catch (_) {}
+        } catch (_) { }
       }
       return;
     }
