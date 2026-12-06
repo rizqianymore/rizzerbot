@@ -2,7 +2,7 @@ import makeWASocket, {
   useMultiFileAuthState,
   makeCacheableSignalKeyStore,
   Browsers,
-  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
 } from "baileys";
 import pino from "pino";
 import path from "path";
@@ -22,7 +22,7 @@ import { recordDecryptionFailure, resetSessionIfThresholdReached, pruneStaleSess
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const STABLE_WA_VERSION = [2, 3000, 1056491763];
+const STABLE_WA_VERSION = [2, 3000, 1057583332];
 
 export async function startBot() {
   if (connectionState.isStarting) {
@@ -109,8 +109,8 @@ export async function startBot() {
 
     let waVersion = STABLE_WA_VERSION;
     try {
-      const latest = await fetchLatestBaileysVersion();
-      if (Array.isArray(latest?.version) && latest.version.length === 3) {
+      const latest = await fetchLatestWaWebVersion();
+      if (latest?.isLatest && Array.isArray(latest?.version) && latest.version.length === 3) {
         waVersion = latest.version;
       }
     } catch (_) { }
