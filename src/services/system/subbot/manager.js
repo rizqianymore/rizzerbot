@@ -1,4 +1,9 @@
-import makeWASocket, { useMultiFileAuthState, Browsers, fetchLatestBaileysVersion } from "baileys";
+import makeWASocket, {
+  useMultiFileAuthState,
+  makeCacheableSignalKeyStore,
+  Browsers,
+  fetchLatestWaWebVersion,
+} from "baileys";
 import pino from "pino";
 import path from "path";
 import fs from "fs";
@@ -60,20 +65,31 @@ export async function createSubBot(number, onPairingCode, assignedOwner = null) 
   }
 
   const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
-  const { version } = await fetchLatestBaileysVersion().catch(() => ({
-    version: [2, 3000, 1043857760],
-  }));
+  const latestWa = await fetchLatestWaWebVersion().catch(() => null);
+  const version =
+    latestWa?.isLatest && Array.isArray(latestWa?.version) && latestWa.version.length === 3
+      ? latestWa.version
+      : [2, 3000, 1057583332];
 
+  const subbotLogger = pino({ level: "silent" });
   const msgRetryCounterCache = createTtlCache({ ttlMs: 15 * 60 * 1000, max: 1000 });
+  const messageStore = createTtlCache({ ttlMs: 10 * 60 * 1000, max: 300 });
   const sock = makeWASocket({
     version,
-    auth: state,
-    logger: pino({ level: "silent" }),
+    auth: {
+      creds: state.creds,
+      keys: makeCacheableSignalKeyStore(state.keys, subbotLogger),
+    },
+    logger: subbotLogger,
     printQRInTerminal: false,
     browser: Browsers.ubuntu("Chrome"),
     markOnlineOnConnect: true,
     syncFullHistory: false,
     msgRetryCounterCache,
+    getMessage: async (key) => {
+      if (!key?.id) return undefined;
+      return messageStore.get(`${key.remoteJid || ""}:${key.id}`) || messageStore.get(key.id);
+    },
     generateHighQualityLinkPreview: false,
     shouldIgnoreJid: (jid) => jid?.endsWith("@broadcast") && jid !== "status@broadcast",
     keepAliveIntervalMs: 15000,
@@ -86,6 +102,15 @@ export async function createSubBot(number, onPairingCode, assignedOwner = null) 
 
   sock.isSubBot = true;
   sock.subBotNumber = cleanNumber;
+  sock.ev.on("messages.upsert", ({ messages }) => {
+    if (!Array.isArray(messages)) return;
+    for (const m of messages) {
+      if (m?.key?.id && m?.message) {
+        messageStore.set(`${m.key.remoteJid || ""}:${m.key.id}`, m.message);
+        messageStore.set(m.key.id, m.message);
+      }
+    }
+  });
   attachEchoTracker(sock);
 
   const botEntry = {
