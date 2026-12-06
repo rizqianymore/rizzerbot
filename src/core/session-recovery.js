@@ -256,3 +256,35 @@ export function pruneStaleSessionFiles(authDir, { maxAgeMs = 7 * 24 * 60 * 60 * 
 
   return { removed, remaining: candidates.length - removed };
 }
+
+export function resetSessionAndCachesToZero(authDir) {
+  failureTracker.clear();
+  let removedAuthFiles = 0;
+
+  if (authDir && fs.existsSync(authDir)) {
+    try {
+      removedAuthFiles = fs.readdirSync(authDir).length;
+      fs.rmSync(authDir, { recursive: true, force: true });
+      fs.mkdirSync(authDir, { recursive: true });
+    } catch (err) {
+      logger?.warn?.(`[SessionRecovery] Gagal reset authDir: ${err?.message || err}`);
+    }
+  }
+
+  let removedTmpFiles = 0;
+  const tmpDir = path.resolve(process.cwd(), "tmp");
+  if (fs.existsSync(tmpDir)) {
+    try {
+      for (const name of fs.readdirSync(tmpDir)) {
+        if (name.endsWith(".db") || name.endsWith(".sqlite")) continue;
+        const full = path.join(tmpDir, name);
+        try {
+          fs.rmSync(full, { recursive: true, force: true });
+          removedTmpFiles += 1;
+        } catch { }
+      }
+    } catch { }
+  }
+
+  return { removedAuthFiles, removedTmpFiles };
+}

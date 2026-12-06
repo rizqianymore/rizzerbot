@@ -12,6 +12,7 @@ import {
   recordDecryptionFailure,
   resetSessionIfThresholdReached,
   emergencyResetAllSessions,
+  resetSessionAndCachesToZero,
   SESSION_FAILURE_THRESHOLD,
 } from "@/src/core/session-recovery.js";
 
@@ -74,6 +75,21 @@ export function attachConnectionEvents(sock, { authDir, usePairingCode, timers, 
         }
 
         connectionState.unregisteredFailures = (connectionState.unregisteredFailures || 0) + 1;
+        if (connectionState.unregisteredFailures >= 5 && (statusCode === 405 || statusCode === 401)) {
+          connectionState.unregisteredFailures = 0;
+          const cleaned = resetSessionAndCachesToZero(authDir);
+          logger.warn(
+            `[Pairing] Gagal berulang (${statusCode}). Reset total ke 0 (auth: ${cleaned.removedAuthFiles}, tmp: ${cleaned.removedTmpFiles}) dan jeda 30 detik...`
+          );
+          if (connectionState.reconnectTimer) clearTimeout(connectionState.reconnectTimer);
+          connectionState.reconnectTimer = setTimeout(() => {
+            connectionState.reconnectTimer = null;
+            restart().catch((err) => {
+              logger.error("Gagal inisialisasi sesi pairing baru:", err);
+            });
+          }, 30000);
+          return;
+        }
         const attempt = Math.min(connectionState.unregisteredFailures - 1, 5);
         const waitMs =
           connectionState.unregisteredFailures >= 10
@@ -111,12 +127,8 @@ export function attachConnectionEvents(sock, { authDir, usePairingCode, timers, 
       }
 
       connectionState.unregisteredFailures = 0;
-      logger.error("Log out terdeteksi dari WhatsApp. Membersihkan seluruh sesi lama...");
-      try {
-        deleteFolderRecursive(authDir);
-      } catch (e) {
-        logger.error("Gagal menghapus folder sesi:", e.message);
-      }
+      logger.error("Log out terdeteksi dari WhatsApp. Membersihkan seluruh sesi & cache ke 0...");
+      resetSessionAndCachesToZero(authDir);
       logger.info("Membuat sesi baru dalam 3 detik...");
       if (connectionState.reconnectTimer) clearTimeout(connectionState.reconnectTimer);
       connectionState.reconnectTimer = setTimeout(() => {
