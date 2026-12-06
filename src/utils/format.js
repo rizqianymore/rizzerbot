@@ -1,5 +1,5 @@
 export function formatLinuxBox(title, rows = [], footer = "") {
-  let out = `┌── ${String(title).toUpperCase()}\n`;
+  let out = `┌─ ${String(title).toUpperCase()}\n`;
   for (const row of rows) {
     if (!row) continue;
     if (typeof row === "string") {
@@ -13,7 +13,7 @@ export function formatLinuxBox(title, rows = [], footer = "") {
       }
     }
   }
-  out += `└──`;
+  out += `└─`;
   if (footer) {
     out += `\n\n${footer}`;
   }
@@ -21,11 +21,11 @@ export function formatLinuxBox(title, rows = [], footer = "") {
 }
 
 export function formatLinuxTree(title, items = [], footer = "") {
-  let out = `┌── ${String(title).toUpperCase()}\n`;
+  let out = `┌─ ${String(title).toUpperCase()}\n`;
   const validItems = items.filter(Boolean);
   validItems.forEach((item, i) => {
     const isLast = i === validItems.length - 1;
-    const branch = isLast ? "└──" : "├──";
+    const branch = isLast ? "└─" : "├─";
     out += `${branch} ${item}\n`;
   });
   if (footer) {
