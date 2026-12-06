@@ -103,7 +103,7 @@ export default { formatLinuxBox, formatLinuxTree, autoFormatToLinux };
 export function formatSimpleTree(title, entries = [], footer = "") {
   const valid = entries.filter(Boolean);
   const lines = valid.map((entry, i) => {
-    const branch = i === valid.length - 1 ? "└──" : "├──";
+    const branch = i === valid.length - 1 ? "└─" : "├─";
     if (Array.isArray(entry)) {
       const [k, v] = entry;
       return `${branch} *${String(k).toUpperCase()}:* ${String(v ?? "-").toUpperCase()}`;
