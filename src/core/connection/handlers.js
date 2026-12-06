@@ -74,10 +74,14 @@ export function attachConnectionEvents(sock, { authDir, usePairingCode, timers, 
         }
 
         connectionState.unregisteredFailures = (connectionState.unregisteredFailures || 0) + 1;
-        const waitMs = 3000;
+        const attempt = Math.min(connectionState.unregisteredFailures - 1, 5);
+        const waitMs =
+          connectionState.unregisteredFailures >= 10
+            ? 60000
+            : Math.min(3000 * Math.pow(2, attempt), 30000) + Math.floor(Math.random() * 1000);
         logger.info(
           `Mempertahankan sesi pairing (attempt ${connectionState.unregisteredFailures}). ` +
-          `Menghubungkan kembali soket dalam ${waitMs / 1000} detik...`
+          `Menghubungkan kembali soket dalam ${(waitMs / 1000).toFixed(1)} detik...`
         );
         if (connectionState.reconnectTimer) clearTimeout(connectionState.reconnectTimer);
         connectionState.reconnectTimer = setTimeout(() => {
