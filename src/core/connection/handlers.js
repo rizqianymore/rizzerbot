@@ -75,7 +75,7 @@ export function attachConnectionEvents(sock, { authDir, usePairingCode, timers, 
         }
 
         connectionState.unregisteredFailures = (connectionState.unregisteredFailures || 0) + 1;
-        if (connectionState.unregisteredFailures >= 5 && (statusCode === 405 || statusCode === 401)) {
+        if (connectionState.unregisteredFailures >= 3 && (statusCode === 405 || statusCode === 401)) {
           connectionState.unregisteredFailures = 0;
           const cleaned = resetSessionAndCachesToZero(authDir);
           logger.warn(
