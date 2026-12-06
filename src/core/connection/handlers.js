@@ -90,9 +90,12 @@ export function attachConnectionEvents(sock, { authDir, usePairingCode, timers, 
       }
 
       if (shouldReconnect) {
-        const reconnectDelay = Math.min(1000 * Math.max(1, (connectionState.reconnectAttempts || 1)), 5000);
-        connectionState.reconnectAttempts = ((connectionState.reconnectAttempts || 0) % 5) + 1;
-        logger.info(`Mencoba menghubungkan kembali (reconnect) dalam ${Math.round(reconnectDelay / 1000)} detik...`);
+        const attempt = Math.min(connectionState.reconnectAttempts || 0, 6);
+        const baseDelay = Math.min(1000 * Math.pow(2, attempt), 30000);
+        const jitter = Math.floor(Math.random() * 1000);
+        const reconnectDelay = baseDelay + jitter;
+        connectionState.reconnectAttempts = attempt + 1;
+        logger.info(`Mencoba menghubungkan kembali (reconnect #${attempt + 1}) dalam ${(reconnectDelay / 1000).toFixed(1)} detik...`);
         if (connectionState.reconnectTimer) clearTimeout(connectionState.reconnectTimer);
         connectionState.reconnectTimer = setTimeout(() => {
           connectionState.reconnectTimer = null;
