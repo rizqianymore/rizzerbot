@@ -22,7 +22,8 @@
     "pm2:monit": "pm2 monit",
     "clean:comments": "node scripts/clean-comments.js",
     "reset": "node scripts/reset-total.js",
-    "reset:force": "node scripts/reset-total.js --force"
+    "reset:force": "node scripts/reset-total.js --force",
+    "postinstall": "node -e \"const fs=require('fs'),p=require('path');fs.mkdirSync('node_modules/@',{recursive:true});for(const d of['src','config','custom','plugins','database','assets']){const l=p.join('node_modules/@',d);if(fs.existsSync(d)&&!fs.existsSync(l))fs.symlinkSync(p.resolve(d),l,'dir');}\""
   },
   "engines": {
     "node": ">=20"
