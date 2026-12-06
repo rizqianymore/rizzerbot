@@ -1,4 +1,9 @@
-import makeWASocket, { useMultiFileAuthState, Browsers, fetchLatestBaileysVersion } from "baileys";
+import makeWASocket, {
+  useMultiFileAuthState,
+  makeCacheableSignalKeyStore,
+  Browsers,
+  fetchLatestBaileysVersion,
+} from "baileys";
 import pino from "pino";
 import path from "path";
 import fs from "fs";
@@ -114,6 +119,7 @@ export async function startBot() {
 
     const usePairingCode = activeSettings.usePairingCode;
     const msgRetryCounterCache = createTtlCache({ ttlMs: 15 * 60 * 1000, max: 2000 });
+    const messageStore = createTtlCache({ ttlMs: 10 * 60 * 1000, max: 500 });
 
     let sockInstance = null;
     let _lastWarningTarget = "";
@@ -161,13 +167,20 @@ export async function startBot() {
 
     const sock = makeWASocket({
       version: waVersion,
-      auth: state,
+      auth: {
+        creds: state.creds,
+        keys: makeCacheableSignalKeyStore(state.keys, baileysPino),
+      },
       logger: baileysPino,
       printQRInTerminal: !usePairingCode,
       browser: Browsers.ubuntu("Chrome"),
       markOnlineOnConnect: activeSettings.autoOnline,
       syncFullHistory: false,
       msgRetryCounterCache,
+      getMessage: async (key) => {
+        if (!key?.id) return undefined;
+        return messageStore.get(`${key.remoteJid || ""}:${key.id}`) || messageStore.get(key.id);
+      },
       generateHighQualityLinkPreview: false,
       shouldIgnoreJid: (jid) => jid?.endsWith("@broadcast") && jid !== "status@broadcast",
       keepAliveIntervalMs: 20000,
@@ -223,6 +236,15 @@ export async function startBot() {
     attachConnectionEvents(sock, { authDir, usePairingCode, timers, restart: () => startBot() });
 
     sock.isSubBot = false;
+    sock.ev.on("messages.upsert", ({ messages }) => {
+      if (!Array.isArray(messages)) return;
+      for (const m of messages) {
+        if (m?.key?.id && m?.message) {
+          messageStore.set(`${m.key.remoteJid || ""}:${m.key.id}`, m.message);
+          messageStore.set(m.key.id, m.message);
+        }
+      }
+    });
     attachMessageHandler(sock);
     connectionState.keepAliveStop = startKeepAlive(sock, { logger, restart: () => startBot() });
     if (!connectionState.stabilityStop) {

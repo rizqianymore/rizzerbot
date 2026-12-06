@@ -109,6 +109,26 @@ export function attachConnectionEvents(sock, { authDir, usePairingCode, timers, 
         return;
       }
 
+      if (statusCode === DisconnectReason.connectionReplaced) {
+        logger.error(
+          "[Connection] Sesi digantikan oleh koneksi lain (440 connectionReplaced). " +
+          "Menghentikan auto-reconnect agar tidak bentrok. Pastikan hanya 1 instance bot yang berjalan!"
+        );
+        return;
+      }
+
+      if (statusCode === DisconnectReason.restartRequired) {
+        logger.info("[Connection] WhatsApp meminta restart soket (515 restartRequired). Reconnecting...");
+        if (connectionState.reconnectTimer) clearTimeout(connectionState.reconnectTimer);
+        connectionState.reconnectTimer = setTimeout(() => {
+          connectionState.reconnectTimer = null;
+          restart().catch((err) => {
+            logger.error("Gagal restart bot (515):", err);
+          });
+        }, 1000);
+        return;
+      }
+
       if (shouldReconnect) {
         const attempt = Math.min(connectionState.reconnectAttempts || 0, 6);
         const baseDelay = Math.min(1000 * Math.pow(2, attempt), 30000);
