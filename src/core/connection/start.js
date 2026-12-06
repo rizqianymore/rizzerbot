@@ -120,6 +120,7 @@ export async function startBot() {
     const usePairingCode = activeSettings.usePairingCode;
     const msgRetryCounterCache = createTtlCache({ ttlMs: 15 * 60 * 1000, max: 2000 });
     const messageStore = createTtlCache({ ttlMs: 10 * 60 * 1000, max: 500 });
+    const groupMetaCache = createTtlCache({ ttlMs: 5 * 60 * 1000, max: 300 });
 
     let sockInstance = null;
     let _lastWarningTarget = "";
@@ -180,6 +181,10 @@ export async function startBot() {
       getMessage: async (key) => {
         if (!key?.id) return undefined;
         return messageStore.get(`${key.remoteJid || ""}:${key.id}`) || messageStore.get(key.id);
+      },
+      cachedGroupMetadata: async (jid) => {
+        if (!jid) return undefined;
+        return groupMetaCache.get(jid);
       },
       generateHighQualityLinkPreview: false,
       shouldIgnoreJid: (jid) => jid?.endsWith("@broadcast") && jid !== "status@broadcast",
@@ -243,6 +248,12 @@ export async function startBot() {
           messageStore.set(`${m.key.remoteJid || ""}:${m.key.id}`, m.message);
           messageStore.set(m.key.id, m.message);
         }
+      }
+    });
+    sock.ev.on("groups.update", (updates) => {
+      if (!Array.isArray(updates)) return;
+      for (const u of updates) {
+        if (u?.id) groupMetaCache.delete?.(u.id);
       }
     });
     attachMessageHandler(sock);
