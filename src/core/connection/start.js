@@ -17,7 +17,7 @@ import { recordDecryptionFailure, resetSessionIfThresholdReached, pruneStaleSess
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const STABLE_WA_VERSION = [2, 3000, 1043857760];
+const STABLE_WA_VERSION = [2, 3000, 1056491763];
 
 export async function startBot() {
   if (connectionState.isStarting) {
