@@ -3,7 +3,7 @@ import { lookupNisnDataKemendikdasmen } from "@/src/services/osint/ceknis.js";
 
 export default {
   name: "ceknis",
-  aliases: ["siswa", "datanis", "ceknisnis", "carinis"],
+  aliases: ["datanis", "ceknisnis", "carinis"],
   description: "Cek data siswa berdasarkan NIS/NISN via database sekolah + fallback reCAPTCHA otomatis",
   usage: "<nis|nisn, cth: 539241249 atau 0012345678>",
   premiumOnly: true,
