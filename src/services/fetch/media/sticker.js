@@ -223,8 +223,8 @@ export async function createSticker(
         "-preset",
         "picture",
         "-an",
-        "-fps_mode",
-        "passthrough",
+        "-vsync",
+        "0",
         "-s",
         "512:512",
 
